@@ -221,14 +221,10 @@ class _AbsensiKemandoranHubScreenState
 
   String _fmtNum(double v) => NumberFormat('#,##0.##', 'id_ID').format(v);
   String _fmtInt(int v) => NumberFormat('#,##0', 'id_ID').format(v);
-
   String _tglKey(DateTime d) => DateFormat('yyyy-MM-dd').format(d);
-
   String _rosterKey() => '$_koperasi|$_selectedMandor|$_selectedKategori';
-
   String _absenKey(String nama) =>
       '${_tglKey(_tanggal)}|$_koperasi|$_selectedMandor|$_selectedKategori|$nama';
-
   String _scopeKey() =>
       '${_tglKey(_tanggal)}|$_koperasi|$_selectedMandor|$_selectedKategori';
 
@@ -251,7 +247,6 @@ class _AbsensiKemandoranHubScreenState
     setState(() => _isLoading = true);
     try {
       final prefs = await SharedPreferences.getInstance();
-
       final rawMaster = prefs.getString(_masterRosterKey);
       if (rawMaster != null && rawMaster.isNotEmpty) {
         _masterAnggota = _parseRosterMap(jsonDecode(rawMaster));
@@ -301,24 +296,23 @@ class _AbsensiKemandoranHubScreenState
         if (decoded['masterAnggota'] is Map) {
           final fromHub = _parseRosterMap(decoded['masterAnggota']);
           fromHub.forEach((k, listNama) {
-            final merged = <String>{
+            _masterAnggota[k] = <String>{
               ...?_masterAnggota[k],
               ...listNama,
             }.toList();
-            _masterAnggota[k] = merged;
           });
         }
 
         if (decoded['kehadiranHarian'] is Map) {
-          final mapAbsen = decoded['kehadiranHarian'] as Map<String, dynamic>;
-          _kehadiranHarian = mapAbsen.map(
+          _kehadiranHarian =
+              (decoded['kehadiranHarian'] as Map<String, dynamic>).map(
             (k, v) => MapEntry(k, v.toString()),
           );
         }
 
         if (decoded['catatanHarian'] is Map) {
-          final mapNote = decoded['catatanHarian'] as Map<String, dynamic>;
-          _catatanHarian = mapNote.map(
+          _catatanHarian =
+              (decoded['catatanHarian'] as Map<String, dynamic>).map(
             (k, v) => MapEntry(k, v.toString()),
           );
         }
@@ -339,21 +333,15 @@ class _AbsensiKemandoranHubScreenState
         }
       }
 
-      if (!_unitMasterList.contains(_koperasi)) {
-        _unitMasterList.add(_koperasi);
-      }
+      if (!_unitMasterList.contains(_koperasi)) _unitMasterList.add(_koperasi);
       if (!_mandorList.contains(_selectedMandor)) {
         _selectedMandor = _mandorList.first;
       }
       final kats = _currentKategoriList();
-      if (!kats.contains(_selectedKategori)) {
-        _selectedKategori = kats.first;
-      }
+      if (!kats.contains(_selectedKategori)) _selectedKategori = kats.first;
       _catatanController.text = _catatanHarian[_scopeKey()] ?? '';
     } finally {
-      if (mounted) {
-        setState(() => _isLoading = false);
-      }
+      if (mounted) setState(() => _isLoading = false);
     }
   }
 
@@ -369,17 +357,19 @@ class _AbsensiKemandoranHubScreenState
         rawatJson[k] = items.map((e) => e.toJson()).toList();
       });
 
-      final payload = jsonEncode({
-        'updatedAt': DateTime.now().toIso8601String(),
-        'unitMasterList': _unitMasterList,
-        'mandorList': _mandorList,
-        'kategoriPerMandor': _kategoriPerMandor,
-        'masterAnggota': _masterAnggota,
-        'kehadiranHarian': _kehadiranHarian,
-        'catatanHarian': _catatanHarian,
-        'rawatMaterialHarian': rawatJson,
-      });
-      await prefs.setString(_prefsKey, payload);
+      await prefs.setString(
+        _prefsKey,
+        jsonEncode({
+          'updatedAt': DateTime.now().toIso8601String(),
+          'unitMasterList': _unitMasterList,
+          'mandorList': _mandorList,
+          'kategoriPerMandor': _kategoriPerMandor,
+          'masterAnggota': _masterAnggota,
+          'kehadiranHarian': _kehadiranHarian,
+          'catatanHarian': _catatanHarian,
+          'rawatMaterialHarian': rawatJson,
+        }),
+      );
 
       if (showSnack && mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -391,18 +381,12 @@ class _AbsensiKemandoranHubScreenState
         );
       }
     } finally {
-      if (mounted) {
-        setState(() => _isSaving = false);
-      }
+      if (mounted) setState(() => _isSaving = false);
     }
   }
-
-  List<String> _currentKategoriList() {
+    List<String> _currentKategoriList() {
     final list = _kategoriPerMandor[_selectedMandor];
-    if (list == null || list.isEmpty) {
-      return ['Umum'];
-    }
-    return list;
+    return (list == null || list.isEmpty) ? ['Umum'] : list;
   }
 
   List<String> _currentAnggotaList() {
@@ -431,20 +415,17 @@ class _AbsensiKemandoranHubScreenState
 
     final oldRosterKey = '$uOld|$mOld|$kOld';
     final newRosterKey = '$uNew|$mNew|$kNew';
-
     if (oldRosterKey != newRosterKey &&
         _masterAnggota.containsKey(oldRosterKey)) {
       final listLama = List<String>.from(_masterAnggota.remove(oldRosterKey)!);
-      final gabungan = <String>{
+      _masterAnggota[newRosterKey] = <String>{
         ...?_masterAnggota[newRosterKey],
         ...listLama,
       }.toList();
-      _masterAnggota[newRosterKey] = gabungan;
     }
 
     final oldScopePrefix = '${_tglKey(_tanggal)}|$uOld|$mOld|$kOld';
     final newScopePrefix = '${_tglKey(_tanggal)}|$uNew|$mNew|$kNew';
-
     if (oldScopePrefix != newScopePrefix) {
       final absenKeysToMove = _kehadiranHarian.keys
           .where((k) => k.startsWith('$oldScopePrefix|'))
@@ -452,16 +433,12 @@ class _AbsensiKemandoranHubScreenState
       for (final ak in absenKeysToMove) {
         final suffix = ak.substring(oldScopePrefix.length);
         final val = _kehadiranHarian.remove(ak);
-        if (val != null) {
-          _kehadiranHarian['$newScopePrefix$suffix'] = val;
-        }
+        if (val != null) _kehadiranHarian['$newScopePrefix$suffix'] = val;
       }
-
       if (_catatanHarian.containsKey(oldScopePrefix)) {
         _catatanHarian[newScopePrefix] =
             _catatanHarian.remove(oldScopePrefix)!;
       }
-
       if (_rawatMaterialHarian.containsKey(oldScopePrefix)) {
         final items = _rawatMaterialHarian.remove(oldScopePrefix)!;
         _rawatMaterialHarian[newScopePrefix] = [
@@ -471,7 +448,8 @@ class _AbsensiKemandoranHubScreenState
       }
     }
   }
-    Future<void> _sinkronCloud({bool showSnack = false}) async {
+
+  Future<void> _sinkronCloud({bool showSnack = false}) async {
     await _persistHubData(showSnack: false);
     if (!mounted) return;
     setState(() => _isSaving = true);
@@ -498,9 +476,7 @@ class _AbsensiKemandoranHubScreenState
         );
       }
     } finally {
-      if (mounted) {
-        setState(() => _isSaving = false);
-      }
+      if (mounted) setState(() => _isSaving = false);
     }
   }
 
@@ -578,7 +554,6 @@ class _AbsensiKemandoranHubScreenState
                   children: [
                     const Text('1. Master Unit / Koperasi',
                         style: TextStyle(fontWeight: FontWeight.bold)),
-                    const SizedBox(height: 6),
                     ...List.generate(_unitMasterList.length, (i) {
                       final u = _unitMasterList[i];
                       return ListTile(
@@ -603,7 +578,6 @@ class _AbsensiKemandoranHubScreenState
                     const Divider(),
                     const Text('2. Master Mandor',
                         style: TextStyle(fontWeight: FontWeight.bold)),
-                    const SizedBox(height: 6),
                     ...List.generate(_mandorList.length, (i) {
                       final m = _mandorList[i];
                       return ListTile(
@@ -629,9 +603,7 @@ class _AbsensiKemandoranHubScreenState
                                   );
                                 }
                               }
-                              if (_selectedMandor == m) {
-                                _selectedMandor = baru;
-                              }
+                              if (_selectedMandor == m) _selectedMandor = baru;
                             },
                           ),
                         ),
@@ -640,7 +612,6 @@ class _AbsensiKemandoranHubScreenState
                     const Divider(),
                     Text('3. Kategori ($_selectedMandor)',
                         style: const TextStyle(fontWeight: FontWeight.bold)),
-                    const SizedBox(height: 6),
                     ...List.generate(currentKats.length, (i) {
                       final k = currentKats[i];
                       return ListTile(
@@ -670,7 +641,6 @@ class _AbsensiKemandoranHubScreenState
                     const Divider(),
                     Text('4. Master Anggota Absensi (${_rosterKey()})',
                         style: const TextStyle(fontWeight: FontWeight.bold)),
-                    const SizedBox(height: 6),
                     ...List.generate(currentRoster.length, (i) {
                       final nama = currentRoster[i];
                       return ListTile(
@@ -714,8 +684,7 @@ class _AbsensiKemandoranHubScreenState
       ),
     );
   }
-
-  Future<void> _tambahAnggota() async {
+    Future<void> _tambahAnggota() async {
     final nama = _namaController.text.trim();
     if (nama.isEmpty) return;
 
@@ -759,7 +728,6 @@ class _AbsensiKemandoranHubScreenState
         ],
       ),
     );
-
     if (namaBaru == null || namaBaru.isEmpty || namaBaru == namaLama) return;
 
     final key = _rosterKey();
@@ -772,8 +740,7 @@ class _AbsensiKemandoranHubScreenState
     final oldAbsenKey = _absenKey(namaLama);
     final newAbsenKey = _absenKey(namaBaru);
     if (_kehadiranHarian.containsKey(oldAbsenKey)) {
-      _kehadiranHarian[newAbsenKey] = _kehadiranHarian[oldAbsenKey]!;
-      _kehadiranHarian.remove(oldAbsenKey);
+      _kehadiranHarian[newAbsenKey] = _kehadiranHarian.remove(oldAbsenKey)!;
     }
 
     setState(() {});
@@ -799,7 +766,6 @@ class _AbsensiKemandoranHubScreenState
         ],
       ),
     );
-
     if (yakin != true) return;
 
     final key = _rosterKey();
@@ -813,9 +779,7 @@ class _AbsensiKemandoranHubScreenState
   }
 
   Future<void> _setStatusAnggota(String nama, String status) async {
-    setState(() {
-      _kehadiranHarian[_absenKey(nama)] = status;
-    });
+    setState(() => _kehadiranHarian[_absenKey(nama)] = status);
     await _persistHubData();
   }
 
@@ -871,7 +835,8 @@ class _AbsensiKemandoranHubScreenState
       await _persistHubData();
     }
   }
-   String _deteksiTemplateAwal(_ItemRawatMaterial? existing) {
+
+  String _deteksiTemplateAwal(_ItemRawatMaterial? existing) {
     if (existing != null &&
         _rawatTemplates.containsKey(existing.templateJenis)) {
       return existing.templateJenis;
@@ -1086,27 +1051,30 @@ class _AbsensiKemandoranHubScreenState
                   final namaKerja = kerjaCtrl.text.trim().isEmpty
                       ? selectedTpl
                       : kerjaCtrl.text.trim();
-                  final item = _ItemRawatMaterial(
-                    id: existing?.id ??
-                        DateTime.now().microsecondsSinceEpoch.toString(),
-                    templateJenis: selectedTpl,
-                    namaPekerjaan: namaKerja,
-                    blok:
-                        blokCtrl.text.trim().isEmpty ? '-' : blokCtrl.text.trim(),
-                    haHi: parseD(haHiCtrl),
-                    haShi: parseD(haShiCtrl),
-                    pokokHi: parseI(pokokHiCtrl),
-                    pokokShi: parseI(pokokShiCtrl),
-                    namaMaterial: matNamaCtrl.text.trim().isEmpty
-                        ? 'Material'
-                        : matNamaCtrl.text.trim(),
-                    satuanMaterial: satuanCtrl.text.trim().isEmpty
-                        ? 'Kg'
-                        : satuanCtrl.text.trim(),
-                    materialHi: parseD(matHiCtrl),
-                    materialShi: parseD(matShiCtrl),
+                  Navigator.pop(
+                    ctx,
+                    _ItemRawatMaterial(
+                      id: existing?.id ??
+                          DateTime.now().microsecondsSinceEpoch.toString(),
+                      templateJenis: selectedTpl,
+                      namaPekerjaan: namaKerja,
+                      blok: blokCtrl.text.trim().isEmpty
+                          ? '-'
+                          : blokCtrl.text.trim(),
+                      haHi: parseD(haHiCtrl),
+                      haShi: parseD(haShiCtrl),
+                      pokokHi: parseI(pokokHiCtrl),
+                      pokokShi: parseI(pokokShiCtrl),
+                      namaMaterial: matNamaCtrl.text.trim().isEmpty
+                          ? 'Material'
+                          : matNamaCtrl.text.trim(),
+                      satuanMaterial: satuanCtrl.text.trim().isEmpty
+                          ? 'Kg'
+                          : satuanCtrl.text.trim(),
+                      materialHi: parseD(matHiCtrl),
+                      materialShi: parseD(matShiCtrl),
+                    ),
                   );
-                  Navigator.pop(ctx, item);
                 },
                 child: const Text('Simpan'),
               ),
@@ -1132,8 +1100,7 @@ class _AbsensiKemandoranHubScreenState
     setState(() {});
     await _persistHubData(showSnack: true);
   }
-
-  Future<void> _hapusItemRawat(_ItemRawatMaterial item) async {
+    Future<void> _hapusItemRawat(_ItemRawatMaterial item) async {
     final key = _scopeKey();
     final list = List<_ItemRawatMaterial>.from(
         _rawatMaterialHarian[key] ?? const <_ItemRawatMaterial>[])
@@ -1158,8 +1125,7 @@ class _AbsensiKemandoranHubScreenState
       for (final kat in kats) {
         final roster = _masterAnggota['$_koperasi|$mandor|$kat'] ?? const [];
         for (final nama in roster) {
-          final key = '$tglPrefix$mandor|$kat|$nama';
-          final st = _kehadiranHarian[key] ?? 'Hadir';
+          final st = _kehadiranHarian['$tglPrefix$mandor|$kat|$nama'] ?? 'Hadir';
           switch (st) {
             case 'Sakit':
               sakit++;
@@ -1378,7 +1344,7 @@ class _AbsensiKemandoranHubScreenState
                               ),
                             ],
                           ),
-                  );
+                        );
                       }),
                       if (rawatItems.isNotEmpty) ...[
                         const SizedBox(height: 6),
@@ -1860,162 +1826,4 @@ class _AbsensiKemandoranHubScreenState
                                           onPressed: () =>
                                               _hapusItemRawat(item),
                                         ),
-                  ],
-                                    ),
-                                    Text(
-                                      'Ha HI/SHI: ${_fmtNum(item.haHi)} / ${_fmtNum(item.haShi)} | Pokok HI/SHI: ${_fmtInt(item.pokokHi)} / ${_fmtInt(item.pokokShi)}',
-                                      style: const TextStyle(
-                                          fontSize: 11.5,
-                                          fontWeight: FontWeight.w600),
-                                    ),
-                                    const SizedBox(height: 2),
-                                    Text(
-                                      'Material (${item.namaMaterial}): HI ${_fmtNum(item.materialHi)} ${item.satuanMaterial} | SHI ${_fmtNum(item.materialShi)} ${item.satuanMaterial}',
-                                      style: const TextStyle(
-                                          fontSize: 11.5,
-                                          fontWeight: FontWeight.bold,
-                                          color: Color(0xFF047857)),
-                                    ),
-                                  ],
-                                ),
-                              )),
-                      ],
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 10),
-                Card(
-                  elevation: 1,
-                  shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14)),
-                  child: Padding(
-                    padding: const EdgeInsets.all(12),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            const Text(
-                              'REKAP LAPORAN ASISTEN (SEMUA MANDOR)',
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w900,
-                                color: Color(0xFF064E3B),
-                              ),
-                            ),
-                            Text(
-                              'Total TK: $grandTotalTk (${grandPersen.toStringAsFixed(1)}%)',
-                              style: const TextStyle(
-                                fontSize: 11.5,
-                                fontWeight: FontWeight.bold,
-                                color: Color(0xFF047857),
-                              ),
-                            ),
-                          ],
-                        ),
-                        const Divider(height: 16),
-                        ...rekapSemuaMandor.entries.map((entry) {
-                          final d = entry.value;
-                          final total = d['total'] ?? 0;
-                          final hadir = d['hadir'] ?? 0;
-                          final persen =
-                              total > 0 ? ((hadir / total) * 100) : 0.0;
-                          return Padding(
-                            padding: const EdgeInsets.only(bottom: 8),
-                            child: Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                Expanded(
-                                  child: Text(
-                                    entry.key,
-                                    style: const TextStyle(
-                                      fontSize: 12.5,
-                                      fontWeight: FontWeight.bold,
-                                    ),
-                                  ),
-                                ),
-                                Text(
-                                  'TK: $total | Hadir: $hadir | ${persen.toStringAsFixed(1)}%',
-                                  style: const TextStyle(
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w700,
-                                    color: Color(0xFF064E3B),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          );
-                        }),
-                        const Divider(height: 12),
-                        Text(
-                          'Gabungan Hadir: $grandHadirTk dari $grandTotalTk TK (${grandPersen.toStringAsFixed(1)}%)',
-                          style: const TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w800,
-                            color: Color(0xFF0F172A),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 10),
-                TextField(
-                  controller: _catatanController,
-                  maxLines: 2,
-                  decoration: const InputDecoration(
-                    labelText: 'Catatan Lapangan / Keterangan Absensi',
-                    filled: true,
-                    fillColor: Colors.white,
-                    border: OutlineInputBorder(),
-                  ),
-                  onChanged: (val) {
-                    _catatanHarian[_scopeKey()] = val;
-                  },
-                ),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    Expanded(
-                      child: OutlinedButton.icon(
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: const Color(0xFF064E3B),
-                          side: const BorderSide(color: Color(0xFF064E3B)),
-                          padding: const EdgeInsets.symmetric(vertical: 13),
-                          shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12)),
-                        ),
-                        onPressed: _bukaPosterAbsensi,
-                        icon: const Icon(Icons.image_outlined),
-                        label: const Text(
-                          'Poster',
-                          style: TextStyle(fontWeight: FontWeight.bold),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      flex: 2,
-                      child: ElevatedButton.icon(
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: const Color(0xFF059669),
-                          foregroundColor: Colors.white,
-                          padding: const EdgeInsets.symmetric(vertical: 13),
-                          shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12)),
-                        ),
-                        onPressed: _bagikanLaporanAsistenWa,
-                        icon: const Icon(Icons.share),
-                        label: const Text(
-                          'Simpan & Share Laporan WA',
-                          style: TextStyle(fontWeight: FontWeight.bold),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-    );
-  }  
+                 
