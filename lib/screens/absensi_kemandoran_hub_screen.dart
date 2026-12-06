@@ -871,7 +871,7 @@ class _AbsensiKemandoranHubScreenState
       await _persistHubData();
     }
   }
-    String _deteksiTemplateAwal(_ItemRawatMaterial? existing) {
+   String _deteksiTemplateAwal(_ItemRawatMaterial? existing) {
     if (existing != null &&
         _rawatTemplates.containsKey(existing.templateJenis)) {
       return existing.templateJenis;
@@ -1270,167 +1270,172 @@ class _AbsensiKemandoranHubScreenState
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (ctx) => Container(
-        margin: const EdgeInsets.only(top: 56),
-        padding: const EdgeInsets.all(16),
-        decoration: const BoxDecoration(
-          color: Color(0xFFF8FAFC),
-          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-        ),
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 42,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: Colors.grey.shade300,
-                  borderRadius: BorderRadius.circular(10),
-                ),
-              ),
-              const SizedBox(height: 12),
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  gradient: const LinearGradient(
-                    colors: [Color(0xFF042F2E), Color(0xFF065F46)],
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
+      builder: (ctx) {
+        return Container(
+          margin: const EdgeInsets.only(top: 56),
+          padding: const EdgeInsets.all(16),
+          decoration: const BoxDecoration(
+            color: Color(0xFFF8FAFC),
+            borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+          ),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 42,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: Colors.grey.shade300,
+                    borderRadius: BorderRadius.circular(10),
                   ),
-                  borderRadius: BorderRadius.circular(18),
                 ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
+                const SizedBox(height: 12),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    gradient: const LinearGradient(
+                      colors: [Color(0xFF042F2E), Color(0xFF065F46)],
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                    ),
+                    borderRadius: BorderRadius.circular(18),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          const Text(
+                            'PT KENCANA AGRI • AREA 4',
+                            style: TextStyle(
+                              color: Color(0xFFFACC15),
+                              fontSize: 11,
+                              fontWeight: FontWeight.w900,
+                            ),
+                          ),
+                          Text(
+                            tglStr,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 6),
+                      const Text(
+                        'POSTER ABSENSI & RAWAT KEMANDORAN',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 14.5,
+                          fontWeight: FontWeight.w900,
+                        ),
+                      ),
+                      Text(
+                        'Unit: $_koperasi • TK: $grandTotal • Hadir: $grandHadir (${grandPersen.toStringAsFixed(1)}%)',
+                        style: const TextStyle(
+                          color: Color(0xFFA7F3D0),
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      ...rekap.entries.map((entry) {
+                        final d = entry.value;
+                        final t = d['total'] ?? 0;
+                        final h = d['hadir'] ?? 0;
+                        final p = t > 0 ? ((h / t) * 100) : 0.0;
+                        return Container(
+                          margin: const EdgeInsets.only(bottom: 6),
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 10, vertical: 7),
+                          decoration: BoxDecoration(
+                            color: Colors.white.withOpacity(0.1),
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Text(
+                                entry.key,
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 12,
+                                ),
+                              ),
+                              Text(
+                                'TK $t | H $h (${p.toStringAsFixed(1)}%)',
+                                style: const TextStyle(
+                                  color: Color(0xFFFACC15),
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 11.5,
+                                ),
+                              ),
+                            ],
+                          ),
+                  );
+                      }),
+                      if (rawatItems.isNotEmpty) ...[
+                        const SizedBox(height: 6),
                         const Text(
-                          'PT KENCANA AGRI • AREA 4',
+                          'RAWAT & MATERIAL (HI / SHI)',
                           style: TextStyle(
                             color: Color(0xFFFACC15),
                             fontSize: 11,
                             fontWeight: FontWeight.w900,
                           ),
                         ),
-                        Text(
-                          tglStr,
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 11.5,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 6),
-                    const Text(
-                      'POSTER ABSENSI & RAWAT KEMANDORAN',
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 14.5,
-                        fontWeight: FontWeight.w900,
-                      ),
-                    ),
-                    Text(
-                      'Unit: $_koperasi • TK: $grandTotal • Hadir: $grandHadir (${grandPersen.toStringAsFixed(1)}%)',
-                      style: const TextStyle(
-                        color: Color(0xFFA7F3D0),
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                    ...rekap.entries.map((entry) {
-                      final d = entry.value;
-                      final t = d['total'] ?? 0;
-                      final h = d['hadir'] ?? 0;
-                      final p = t > 0 ? ((h / t) * 100) : 0.0;
-                      return Container(
-                        margin: const EdgeInsets.only(bottom: 6),
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 10, vertical: 7),
-                        decoration: BoxDecoration(
-                          color: Colors.white.withOpacity(0.1),
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Text(
-                              entry.key,
+                        const SizedBox(height: 4),
+                        ...rawatItems.map((r) => Text(
+                              '• ${r.namaPekerjaan} (Blok ${r.blok}): Ha ${_fmtNum(r.haHi)}/${_fmtNum(r.haShi)} | Pokok ${_fmtInt(r.pokokHi)}/${_fmtInt(r.pokokShi)} | ${r.namaMaterial} ${_fmtNum(r.materialHi)}/${_fmtNum(r.materialShi)} ${r.satuanMaterial}',
                               style: const TextStyle(
                                 color: Colors.white,
-                                fontWeight: FontWeight.bold,
-                                fontSize: 12,
+                                fontSize: 11,
                               ),
-                            ),
-                            Text(
-                              'TK $t | H $h (${p.toStringAsFixed(1)}%)',
-                              style: const TextStyle(
-                                color: Color(0xFFFACC15),
-                                fontWeight: FontWeight.bold,
-                                fontSize: 11.5,
-                              ),
-                            ),
-                          ],
-                        ),
-                      );
-                    }),
-                    if (rawatItems.isNotEmpty) ...[
-                      const SizedBox(height: 6),
-                      const Text(
-                        'RAWAT & MATERIAL (HI / SHI)',
-      style: TextStyle(
-                          color: Color(0xFFFACC15),
-                          fontSize: 11,
-                          fontWeight: FontWeight.w900,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      ...rawatItems.map((r) => Text(
-                            '• ${r.namaPekerjaan} (Blok ${r.blok}): Ha ${_fmtNum(r.haHi)}/${_fmtNum(r.haShi)} | Pokok ${_fmtInt(r.pokokHi)}/${_fmtInt(r.pokokShi)} | ${r.namaMaterial} ${_fmtNum(r.materialHi)}/${_fmtNum(r.materialShi)} ${r.satuanMaterial}',
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 11,
-                            ),
-                          )),
+                            )),
+                      ],
                     ],
+                  ),
+                ),
+                const SizedBox(height: 14),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed: () => Navigator.pop(ctx),
+                        child: const Text('Tutup'),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: ElevatedButton.icon(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: const Color(0xFF059669),
+                          foregroundColor: Colors.white,
+                        ),
+                        onPressed: () async {
+                          Navigator.pop(ctx);
+                          await _bagikanLaporanAsistenWa();
+                        },
+                        icon: const Icon(Icons.share, size: 18),
+                        label: const Text('Kirim Teks WA'),
+                      ),
+                    ),
                   ],
                 ),
-              ),
-              const SizedBox(height: 14),
-              Row(
-                children: [
-                  Expanded(
-                    child: OutlinedButton(
-                      onPressed: () => Navigator.pop(ctx),
-                      child: const Text('Tutup'),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: ElevatedButton.icon(
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: const Color(0xFF059669),
-                        foregroundColor: Colors.white,
-                      ),
-                      onPressed: () async {
-                        Navigator.pop(ctx);
-                        await _bagikanLaporanAsistenWa();
-                      },
-                      icon: const Icon(Icons.share, size: 18),
-                      label: const Text('Kirim Teks WA'),
-                    ),
-                  ),
-                ],
-              ),
-            ],
+              ],
+            ),
           ),
-        ),
-          @override
+        );
+      },
+    );
+  }
+    @override
   Widget build(BuildContext context) {
     final anggota = _currentAnggotaList();
     final kategoriList = _currentKategoriList();
@@ -1855,7 +1860,7 @@ class _AbsensiKemandoranHubScreenState
                                           onPressed: () =>
                                               _hapusItemRawat(item),
                                         ),
-                   ],
+                  ],
                                     ),
                                     Text(
                                       'Ha HI/SHI: ${_fmtNum(item.haHi)} / ${_fmtNum(item.haShi)} | Pokok HI/SHI: ${_fmtInt(item.pokokHi)} / ${_fmtInt(item.pokokShi)}',
@@ -2013,3 +2018,4 @@ class _AbsensiKemandoranHubScreenState
               ],
             ),
     );
+  }  
