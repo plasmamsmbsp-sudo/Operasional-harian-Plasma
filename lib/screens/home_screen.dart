@@ -9,7 +9,7 @@ import '../services/storage_service.dart';
 import '../services/wa_formatter_service.dart';
 import '../widgets/poster_generator_sheet.dart';
 import '../widgets/sync_laporan_dialog.dart';
-import 'absensi_screen.dart';
+import 'absensi_kemandoran_hub_screen.dart';
 import 'input_realisasi_screen.dart';
 import 'rapor_panen_screen.dart';
 import 'settings_screen.dart';
@@ -79,30 +79,30 @@ class _HomeScreenState extends State<HomeScreen> {
     Future<void> _bukaModulAbsensi() async {
     final unitAktif =
         _filterUnit.trim().isEmpty || _filterUnit.toUpperCase() == 'SEMUA'
-            ? 'KOP. BSP'
+            ? 'Plasma BSP'
             : _filterUnit.trim();
 
-    String afdeling = 'Plasma BSP';
+    String koperasi = unitAktif;
     String estate = 'PT.STN';
 
     final upper = unitAktif.toUpperCase();
     if (upper.contains('MSM')) {
-      afdeling = 'Plasma MSM';
+      koperasi = upper.contains('KOP') ? 'KOP. MSM' : 'Plasma MSM';
       estate = 'KOP. MSM';
     } else if (upper.contains('STN')) {
-      afdeling = 'Plasma STN';
+      koperasi = 'PT. STN';
       estate = 'PT.STN';
-    } else {
-      afdeling = 'Plasma BSP';
+    } else if (upper.contains('BSP')) {
+      koperasi = upper.contains('KOP') ? 'KOP. BSP' : 'Plasma BSP';
       estate = 'PT.STN';
     }
 
     await Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (_) => AbsensiScreen(
+        builder: (_) => AbsensiKemandoranHubScreen(
           initialTanggal: DateTime.now(),
-          initialAfdeling: afdeling,
+          initialKoperasi: koperasi,
           initialEstate: estate,
         ),
       ),
@@ -312,8 +312,7 @@ class _HomeScreenState extends State<HomeScreen> {
       );
     }
   }
-
-  Future<void> _hapusLaporan(RealisasiLaporan lap) async {
+    Future<void> _hapusLaporan(RealisasiLaporan lap) async {
     if (lap.isLockedByHost && !_isHost) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -348,12 +347,30 @@ class _HomeScreenState extends State<HomeScreen> {
       await _loadData();
     }
   }
-    void _kirimTeksWA(RealisasiLaporan lap) {
+
+  void _kirimTeksWA(RealisasiLaporan lap) {
     final text = WaFormatterService.generateWhatsAppText(lap);
     Share.share(text);
   }
 
   void _bukaPosterAI(RealisasiLaporan lap) {
+    final teksAktivitas = lap.namaAktivitas.toLowerCase();
+    if (teksAktivitas.contains('absen') || teksAktivitas.contains('kemandoran')) {
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => AbsensiKemandoranHubScreen(
+            initialTanggal: lap.tanggal,
+            initialKoperasi: lap.koperasi.trim().isNotEmpty
+                ? lap.koperasi.trim()
+                : 'Plasma BSP',
+            initialEstate: 'PT.STN',
+          ),
+        ),
+      );
+      return;
+    }
+
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -525,8 +542,7 @@ class _HomeScreenState extends State<HomeScreen> {
       },
     );
   }
-
-  void _bukaLihatDetailDialog(RealisasiLaporan lap) {
+    void _bukaLihatDetailDialog(RealisasiLaporan lap) {
     final teksRincian = WaFormatterService.generateWhatsAppText(lap);
     showDialog(
       context: context,
@@ -625,7 +641,8 @@ class _HomeScreenState extends State<HomeScreen> {
     );
     _loadData();
   }
-    @override
+
+  @override
   Widget build(BuildContext context) {
     final unitFiltered = _filterUnit == 'SEMUA'
         ? _laporanList
@@ -687,8 +704,7 @@ class _HomeScreenState extends State<HomeScreen> {
       laporanList: todayLhpList,
       blokMasterList: _blokMasterList,
     );
-
-    return Scaffold(
+        return Scaffold(
       backgroundColor: const Color(0xFFF8FAFC),
       appBar: AppBar(
         elevation: 0,
@@ -1041,7 +1057,7 @@ class _HomeScreenState extends State<HomeScreen> {
                               ),
                             ],
                           ),
-                                                    const SizedBox(height: 12),
+                          const SizedBox(height: 12),
                           Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
@@ -1154,7 +1170,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
               ),
             ),
-            if (todayAgg.pemanenRanking.isNotEmpty)
+                        if (todayAgg.pemanenRanking.isNotEmpty)
               SliverToBoxAdapter(
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
@@ -1377,7 +1393,7 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
     );
   }
-   Widget _heroKpiItem(
+    Widget _heroKpiItem(
       String title, String primaryVal, String subVal, Color accent) {
     return Column(
       children: [
