@@ -26,8 +26,8 @@ class AbsensiKemandoranHubScreen extends StatefulWidget {
 
 class _AbsensiKemandoranHubScreenState
     extends State<AbsensiKemandoranHubScreen> {
-  static const String _prefsKey = 'kencana_absensi_kemandoran_hub_v5';
-  static const String _masterRosterKey = 'kencana_master_roster_absensi_v5';
+  static const String _prefsKey = 'kencana_absensi_kemandoran_hub_v6';
+  static const String _masterRosterKey = 'kencana_master_roster_absensi_v6';
 
   static const List<String> _statusOptions = [
     'Hadir',
@@ -132,95 +132,131 @@ class _AbsensiKemandoranHubScreenState
     if (rawMap is Map) {
       rawMap.forEach((k, v) {
         if (v is List) {
-          res[k.toString()] = v
-              .map((item) => item.toString().trim())
-              .where((item) => item.isNotEmpty)
-              .toList();
+          final seen = <String>{};
+          final list = <String>[];
+          for (final item in v) {
+            final clean = item.toString().trim();
+            if (clean.isNotEmpty && seen.add(clean)) {
+              list.add(clean);
+            }
+          }
+          res[k.toString()] = list;
         }
       });
     }
     return res;
   }
 
+  void _gabungkanMasterRoster(Map<String, List<String>> sumber) {
+    sumber.forEach((k, listNama) {
+      final existing = List<String>.from(_masterAnggota[k] ?? const []);
+      final seen = existing.toSet();
+      for (final nama in listNama) {
+        final clean = nama.trim();
+        if (clean.isNotEmpty && seen.add(clean)) {
+          existing.add(clean);
+        }
+      }
+      _masterAnggota[k] = existing;
+    });
+  }
+
+  Future<void> _simpanMasterRosterSaja() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_masterRosterKey, jsonEncode(_masterAnggota));
+  }
+
   Future<void> _loadHubData() async {
     setState(() => _isLoading = true);
     try {
       final prefs = await SharedPreferences.getInstance();
-      final rawMaster = prefs.getString(_masterRosterKey);
-      if (rawMaster != null && rawMaster.isNotEmpty) {
-        _masterAnggota = _parseRosterMap(jsonDecode(rawMaster));
+
+      // Muat master roster dari key v6 maupun versi sebelumnya bila ada
+      for (final k in [
+        _masterRosterKey,
+        'kencana_master_roster_absensi_v5',
+        'kencana_master_roster_absensi_v4',
+        'kencana_master_roster_absensi_v3',
+      ]) {
+        final rawM = prefs.getString(k);
+        if (rawM != null && rawM.isNotEmpty) {
+          _gabungkanMasterRoster(_parseRosterMap(jsonDecode(rawM)));
+        }
       }
 
-      final raw = prefs.getString(_prefsKey);
-      if (raw != null && raw.isNotEmpty) {
-        final decoded = jsonDecode(raw) as Map<String, dynamic>;
+      for (final pKey in [
+        _prefsKey,
+        'kencana_absensi_kemandoran_hub_v5',
+        'kencana_absensi_kemandoran_hub_v4',
+        'kencana_absensi_kemandoran_hub_v3',
+      ]) {
+        final raw = prefs.getString(pKey);
+        if (raw != null && raw.isNotEmpty) {
+          final decoded = jsonDecode(raw) as Map<String, dynamic>;
 
-        if (decoded['unitMasterList'] is List) {
-          final loadedUnits = (decoded['unitMasterList'] as List)
-              .map((e) => e.toString().trim())
-              .where((e) => e.isNotEmpty)
-              .toList();
-          if (loadedUnits.isNotEmpty) {
-            _unitMasterList
-              ..clear()
-              ..addAll(loadedUnits);
-          }
-        }
-
-        if (decoded['mandorList'] is List) {
-          final loadedMandor = (decoded['mandorList'] as List)
-              .map((e) => e.toString().trim())
-              .where((e) => e.isNotEmpty)
-              .toList();
-          if (loadedMandor.isNotEmpty) {
-            _mandorList
-              ..clear()
-              ..addAll(loadedMandor);
-          }
-        }
-
-        if (decoded['kategoriPerMandor'] is Map) {
-          final mapKat = decoded['kategoriPerMandor'] as Map<String, dynamic>;
-          _kategoriPerMandor.clear();
-          mapKat.forEach((k, v) {
-            if (v is List) {
-              _kategoriPerMandor[k] = v
-                  .map((item) => item.toString().trim())
-                  .where((item) => item.isNotEmpty)
-                  .toList();
+          if (decoded['unitMasterList'] is List) {
+            final loadedUnits = (decoded['unitMasterList'] as List)
+                .map((e) => e.toString().trim())
+                .where((e) => e.isNotEmpty)
+                .toList();
+            if (loadedUnits.isNotEmpty) {
+              _unitMasterList
+                ..clear()
+                ..addAll(loadedUnits);
             }
-          });
-        }
+          }
 
-        if (decoded['masterAnggota'] is Map) {
-          final fromHub = _parseRosterMap(decoded['masterAnggota']);
-          fromHub.forEach((k, listNama) {
-            _masterAnggota[k] = <String>{
-              ...?_masterAnggota[k],
-              ...listNama,
-            }.toList();
-          });
-        }
+          if (decoded['mandorList'] is List) {
+            final loadedMandor = (decoded['mandorList'] as List)
+                .map((e) => e.toString().trim())
+                .where((e) => e.isNotEmpty)
+                .toList();
+            if (loadedMandor.isNotEmpty) {
+              _mandorList
+                ..clear()
+                ..addAll(loadedMandor);
+            }
+          }
 
-        if (decoded['kehadiranHarian'] is Map) {
-          _kehadiranHarian =
-              (decoded['kehadiranHarian'] as Map<String, dynamic>).map(
-            (k, v) => MapEntry(k, v.toString()),
-          );
-        }
+          if (decoded['kategoriPerMandor'] is Map) {
+            final mapKat = decoded['kategoriPerMandor'] as Map<String, dynamic>;
+            _kategoriPerMandor.clear();
+            mapKat.forEach((k, v) {
+              if (v is List) {
+                _kategoriPerMandor[k] = v
+                    .map((item) => item.toString().trim())
+                    .where((item) => item.isNotEmpty)
+                    .toList();
+              }
+            });
+          }
 
-        if (decoded['catatanHarian'] is Map) {
-          _catatanHarian =
-              (decoded['catatanHarian'] as Map<String, dynamic>).map(
-            (k, v) => MapEntry(k, v.toString()),
-          );
-        }
+          if (decoded['masterAnggota'] is Map) {
+            _gabungkanMasterRoster(_parseRosterMap(decoded['masterAnggota']));
+          }
 
-        if (decoded['fotoDokumentasiHarian'] is Map) {
-          _fotoDokumentasiHarian =
-              (decoded['fotoDokumentasiHarian'] as Map<String, dynamic>).map(
-            (k, v) => MapEntry(k, v.toString()),
-          );
+          if (decoded['kehadiranHarian'] is Map && _kehadiranHarian.isEmpty) {
+            _kehadiranHarian =
+                (decoded['kehadiranHarian'] as Map<String, dynamic>).map(
+              (k, v) => MapEntry(k, v.toString()),
+            );
+          }
+
+          if (decoded['catatanHarian'] is Map && _catatanHarian.isEmpty) {
+            _catatanHarian =
+                (decoded['catatanHarian'] as Map<String, dynamic>).map(
+              (k, v) => MapEntry(k, v.toString()),
+            );
+          }
+
+          if (decoded['fotoDokumentasiHarian'] is Map &&
+              _fotoDokumentasiHarian.isEmpty) {
+            _fotoDokumentasiHarian =
+                (decoded['fotoDokumentasiHarian'] as Map<String, dynamic>).map(
+              (k, v) => MapEntry(k, v.toString()),
+            );
+          }
+          break;
         }
       }
 
@@ -232,12 +268,13 @@ class _AbsensiKemandoranHubScreenState
       if (!kats.contains(_selectedKategori)) _selectedKategori = kats.first;
       _catatanController.text = _catatanHarian[_scopeKey()] ?? '';
       _fotoDokumentasiPath = _fotoDokumentasiHarian[_scopeKey()];
+      await _simpanMasterRosterSaja();
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
   }
-
-  Future<void> _persistHubData({bool showSnack = false}) async {
+// --- AKHIR BAGIAN 2 ---
+    Future<void> _persistHubData({bool showSnack = false}) async {
     setState(() => _isSaving = true);
     try {
       final scope = _scopeKey();
@@ -270,7 +307,7 @@ class _AbsensiKemandoranHubScreenState
           const SnackBar(
             behavior: SnackBarBehavior.floating,
             backgroundColor: Color(0xFF065F46),
-            content: Text('Master data & absensi tersimpan.'),
+            content: Text('Master data karyawan & absensi tersimpan.'),
           ),
         );
       }
@@ -278,17 +315,145 @@ class _AbsensiKemandoranHubScreenState
       if (mounted) setState(() => _isSaving = false);
     }
   }
-// --- AKHIR BAGIAN 2 ---
-    List<String> _currentKategoriList() {
+
+  List<String> _currentKategoriList() {
     final list = _kategoriPerMandor[_selectedMandor];
     return (list == null || list.isEmpty) ? ['Umum'] : list;
   }
 
   List<String> _currentAnggotaList() {
-    return List<String>.from(_masterAnggota[_rosterKey()] ?? const <String>[]);
+    final exact = _masterAnggota[_rosterKey()];
+    if (exact != null && exact.isNotEmpty) {
+      return List<String>.from(exact);
+    }
+    // Jika roster spesifik belum diisi, ambil dari roster mandor yang sama di unit ini
+    final mandorPrefix = '$_koperasi|$_selectedMandor|';
+    for (final entry in _masterAnggota.entries) {
+      if (entry.key.startsWith(mandorPrefix) && entry.value.isNotEmpty) {
+        return List<String>.from(entry.value);
+      }
+    }
+    return const <String>[];
   }
 
-  void _migrasikanKeyMasterDanAbsensi({
+  Future<void> _tambahAnggota() async {
+    final nama = _namaController.text.trim();
+    if (nama.isEmpty) return;
+
+    final key = _rosterKey();
+    final baseList = List<String>.from(_currentAnggotaList());
+    if (!baseList.contains(nama)) {
+      baseList.add(nama);
+    }
+    _masterAnggota[key] = baseList;
+    _kehadiranHarian[_absenKey(nama)] ??= 'Hadir';
+    _namaController.clear();
+
+    setState(() {});
+    await _simpanMasterRosterSaja();
+    await _persistHubData();
+  }
+
+  Future<void> _editNamaAnggota(int index, String namaLama) async {
+    final ctrl = TextEditingController(text: namaLama);
+    final namaBaru = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Edit Nama Karyawan'),
+        content: TextField(
+          controller: ctrl,
+          autofocus: true,
+          textCapitalization: TextCapitalization.words,
+          decoration: const InputDecoration(
+            labelText: 'Nama Karyawan',
+            border: OutlineInputBorder(),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Batal'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(ctx, ctrl.text.trim()),
+            child: const Text('Simpan'),
+          ),
+        ],
+      ),
+    );
+    if (namaBaru == null || namaBaru.isEmpty || namaBaru == namaLama) return;
+
+    final key = _rosterKey();
+    final list = List<String>.from(_currentAnggotaList());
+    if (index >= 0 && index < list.length) {
+      list[index] = namaBaru;
+    } else {
+      final idxOld = list.indexOf(namaLama);
+      if (idxOld >= 0) list[idxOld] = namaBaru;
+    }
+    _masterAnggota[key] = list;
+
+    final oldAbsenKey = _absenKey(namaLama);
+    final newAbsenKey = _absenKey(namaBaru);
+    if (_kehadiranHarian.containsKey(oldAbsenKey)) {
+      _kehadiranHarian[newAbsenKey] = _kehadiranHarian.remove(oldAbsenKey)!;
+    }
+
+    setState(() {});
+    await _simpanMasterRosterSaja();
+    await _persistHubData();
+  }
+
+  Future<void> _hapusNamaAnggota(String nama) async {
+    final yakin = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Hapus Nama Karyawan?'),
+        content: Text('Hapus "$nama" dari master absensi $_selectedMandor?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Batal'),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Hapus', style: TextStyle(color: Colors.white)),
+          ),
+        ],
+      ),
+    );
+    if (yakin != true) return;
+
+    final key = _rosterKey();
+    final list = List<String>.from(_currentAnggotaList())..remove(nama);
+    _masterAnggota[key] = list;
+    _kehadiranHarian.remove(_absenKey(nama));
+
+    setState(() {});
+    await _simpanMasterRosterSaja();
+    await _persistHubData();
+  }
+
+  Future<void> _setStatusAnggota(String nama, String status) async {
+    setState(() => _kehadiranHarian[_absenKey(nama)] = status);
+    await _persistHubData();
+  }
+
+  Future<void> _setSemuaHadir() async {
+    final anggota = _currentAnggotaList();
+    if (anggota.isEmpty) return;
+    setState(() {
+      _masterAnggota[_rosterKey()] = List<String>.from(anggota);
+      for (final nama in anggota) {
+        _kehadiranHarian[_absenKey(nama)] = 'Hadir';
+      }
+    });
+    await _simpanMasterRosterSaja();
+    await _persistHubData(showSnack: true);
+  }
+// --- AKHIR BAGIAN 3 ---
+   void _migrasikanKeyMasterDanAbsensi({
     String? oldUnit,
     String? newUnit,
     String? oldMandor,
@@ -450,6 +615,7 @@ class _AbsensiKemandoranHubScreenState
               await onSaved(baru);
               setModalState(() {});
               if (mounted) setState(() {});
+              await _simpanMasterRosterSaja();
               await _persistHubData();
             }
           }
@@ -482,6 +648,7 @@ class _AbsensiKemandoranHubScreenState
               await onDelete();
               setModalState(() {});
               if (mounted) setState(() {});
+              await _simpanMasterRosterSaja();
               await _persistHubData();
             }
           }
@@ -673,12 +840,12 @@ class _AbsensiKemandoranHubScreenState
                               icon: const Icon(Icons.edit,
                                   color: Color(0xFF1D4ED8), size: 20),
                               onPressed: () => editStringItem(
-                                title: 'Edit Nama Anggota Absensi',
+                                title: 'Edit Nama Karyawan',
                                 initialValue: nama,
                                 onSaved: (baru) async {
                                   final key = _rosterKey();
                                   final list = List<String>.from(
-                                      _masterAnggota[key] ?? const []);
+                                      _currentAnggotaList());
                                   if (i < list.length) list[i] = baru;
                                   _masterAnggota[key] = list;
                                   final oldK = _absenKey(nama);
@@ -698,7 +865,7 @@ class _AbsensiKemandoranHubScreenState
                                 onDelete: () async {
                                   final key = _rosterKey();
                                   final list = List<String>.from(
-                                      _masterAnggota[key] ?? const [])
+                                      _currentAnggotaList())
                                     ..remove(nama);
                                   _masterAnggota[key] = list;
                                   _kehadiranHarian.remove(_absenKey(nama));
@@ -724,118 +891,8 @@ class _AbsensiKemandoranHubScreenState
       ),
     );
   }
-// --- AKHIR BAGIAN 3 ---
-    Future<void> _tambahAnggota() async {
-    final nama = _namaController.text.trim();
-    if (nama.isEmpty) return;
-
-    final key = _rosterKey();
-    final list = List<String>.from(_masterAnggota[key] ?? const <String>[]);
-    if (!list.contains(nama)) {
-      list.add(nama);
-      _masterAnggota[key] = list;
-    }
-    _kehadiranHarian[_absenKey(nama)] ??= 'Hadir';
-    _namaController.clear();
-
-    setState(() {});
-    await _persistHubData();
-  }
-
-  Future<void> _editNamaAnggota(int index, String namaLama) async {
-    final ctrl = TextEditingController(text: namaLama);
-    final namaBaru = await showDialog<String>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Edit Nama Anggota'),
-        content: TextField(
-          controller: ctrl,
-          autofocus: true,
-          textCapitalization: TextCapitalization.words,
-          decoration: const InputDecoration(
-            labelText: 'Nama Pekerja',
-            border: OutlineInputBorder(),
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Batal'),
-          ),
-          ElevatedButton(
-            onPressed: () => Navigator.pop(ctx, ctrl.text.trim()),
-            child: const Text('Simpan'),
-          ),
-        ],
-      ),
-    );
-    if (namaBaru == null || namaBaru.isEmpty || namaBaru == namaLama) return;
-
-    final key = _rosterKey();
-    final list = List<String>.from(_masterAnggota[key] ?? const <String>[]);
-    if (index >= 0 && index < list.length) {
-      list[index] = namaBaru;
-      _masterAnggota[key] = list;
-    }
-
-    final oldAbsenKey = _absenKey(namaLama);
-    final newAbsenKey = _absenKey(namaBaru);
-    if (_kehadiranHarian.containsKey(oldAbsenKey)) {
-      _kehadiranHarian[newAbsenKey] = _kehadiranHarian.remove(oldAbsenKey)!;
-    }
-
-    setState(() {});
-    await _persistHubData();
-  }
-
-  Future<void> _hapusNamaAnggota(String nama) async {
-    final yakin = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Hapus Nama Anggota?'),
-        content: Text('Hapus "$nama" dari master absensi $_selectedMandor?'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Batal'),
-          ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Hapus', style: TextStyle(color: Colors.white)),
-          ),
-        ],
-      ),
-    );
-    if (yakin != true) return;
-
-    final key = _rosterKey();
-    final list = List<String>.from(_masterAnggota[key] ?? const <String>[])
-      ..remove(nama);
-    _masterAnggota[key] = list;
-    _kehadiranHarian.remove(_absenKey(nama));
-
-    setState(() {});
-    await _persistHubData();
-  }
-
-  Future<void> _setStatusAnggota(String nama, String status) async {
-    setState(() => _kehadiranHarian[_absenKey(nama)] = status);
-    await _persistHubData();
-  }
-
-  Future<void> _setSemuaHadir() async {
-    final anggota = _currentAnggotaList();
-    if (anggota.isEmpty) return;
-    setState(() {
-      for (final nama in anggota) {
-        _kehadiranHarian[_absenKey(nama)] = 'Hadir';
-      }
-    });
-    await _persistHubData(showSnack: true);
-  }
-
-  Future<void> _dialogTambahKategori() async {
+// --- AKHIR BAGIAN 4 ---
+    Future<void> _dialogTambahKategori() async {
     _kategoriBaruController.clear();
     final hasil = await showDialog<String>(
       context: context,
@@ -884,6 +941,7 @@ class _AbsensiKemandoranHubScreenState
 
     for (final mandor in _mandorList) {
       final kats = _kategoriPerMandor[mandor] ?? const ['Umum'];
+      final seenNama = <String>{};
       int tersedia = 0;
       int hadir = 0;
       int sakit = 0;
@@ -897,6 +955,7 @@ class _AbsensiKemandoranHubScreenState
       for (final kat in kats) {
         final roster = _masterAnggota['$_koperasi|$mandor|$kat'] ?? const [];
         for (final nama in roster) {
+          if (!seenNama.add(nama)) continue;
           final st = _kehadiranHarian['$tglPrefix$mandor|$kat|$nama'] ?? 'Hadir';
           tersedia++;
           if (st == 'Sakit') {
@@ -1057,8 +1116,8 @@ class _AbsensiKemandoranHubScreenState
     await _persistHubData();
     await Share.share(_susunLaporanRekapanAsistenWa());
   }
-// --- AKHIR BAGIAN 4 ---
-    Future<void> _bukaPosterAbsensi() async {
+
+  Future<void> _bukaPosterAbsensi() async {
     await _persistHubData();
     if (!mounted) return;
     final tglStr = DateFormat('dd-MM-yyyy').format(_tanggal);
@@ -1394,7 +1453,7 @@ class _AbsensiKemandoranHubScreenState
               style: TextStyle(fontSize: 15, fontWeight: FontWeight.w900),
             ),
             Text(
-              'Laporan Mandor • Rekapan Asisten • Poster',
+              'Master Karyawan • Laporan Mandor • Rekap Asisten',
               style: TextStyle(fontSize: 10.5, color: Color(0xFFA7F3D0)),
             ),
           ],
@@ -1782,7 +1841,7 @@ class _AbsensiKemandoranHubScreenState
                             const Text(
                               'REKAPAN ASISTEN (PER KEMANDORAN)',
                               style: TextStyle(
-                          fontSize: 11.5,
+                   fontSize: 11.5,
                                 fontWeight: FontWeight.w900,
                                 color: Color(0xFF064E3B),
                               ),
