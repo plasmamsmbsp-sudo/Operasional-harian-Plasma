@@ -13,6 +13,8 @@ import 'absensi_kemandoran_hub_screen.dart';
 import 'input_realisasi_screen.dart';
 import 'rapor_panen_screen.dart';
 import 'settings_screen.dart';
+import 'crash_program_menu_button.dart';
+
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -1170,6 +1172,11 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
               ),
             ),
+                                const SizedBox(height: 10),
+                    CrashProgramMenuButton(
+                      unit: _filterUnit == 'SEMUA' ? null : _filterUnit,
+                    ),
+            
                         if (todayAgg.pemanenRanking.isNotEmpty)
               SliverToBoxAdapter(
                 child: Padding(
