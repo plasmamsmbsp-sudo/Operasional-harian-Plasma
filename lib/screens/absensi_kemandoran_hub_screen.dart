@@ -93,7 +93,7 @@ class _ItemRawatMaterial {
         'materialShi': materialShi,
       };
 }
-
+// --- AKHIR BAGIAN 1 ---
 class AbsensiKemandoranHubScreen extends StatefulWidget {
   final DateTime? initialTanggal;
   final String? initialKoperasi;
@@ -181,6 +181,7 @@ class _AbsensiKemandoranHubScreenState
   final TextEditingController _namaController = TextEditingController();
   final TextEditingController _kategoriBaruController = TextEditingController();
   final TextEditingController _catatanController = TextEditingController();
+// --- AKHIR BAGIAN 2 ---
     @override
   void initState() {
     super.initState();
@@ -384,7 +385,8 @@ class _AbsensiKemandoranHubScreenState
       if (mounted) setState(() => _isSaving = false);
     }
   }
-    List<String> _currentKategoriList() {
+
+  List<String> _currentKategoriList() {
     final list = _kategoriPerMandor[_selectedMandor];
     return (list == null || list.isEmpty) ? ['Umum'] : list;
   }
@@ -448,8 +450,8 @@ class _AbsensiKemandoranHubScreenState
       }
     }
   }
-
-  Future<void> _sinkronCloud({bool showSnack = false}) async {
+// --- AKHIR BAGIAN 3 ---
+    Future<void> _sinkronCloud({bool showSnack = false}) async {
     await _persistHubData(showSnack: false);
     if (!mounted) return;
     setState(() => _isSaving = true);
@@ -684,7 +686,8 @@ class _AbsensiKemandoranHubScreenState
       ),
     );
   }
-    Future<void> _tambahAnggota() async {
+
+  Future<void> _tambahAnggota() async {
     final nama = _namaController.text.trim();
     if (nama.isEmpty) return;
 
@@ -835,8 +838,8 @@ class _AbsensiKemandoranHubScreenState
       await _persistHubData();
     }
   }
-
-  String _deteksiTemplateAwal(_ItemRawatMaterial? existing) {
+// --- AKHIR BAGIAN 4 ---
+    String _deteksiTemplateAwal(_ItemRawatMaterial? existing) {
     if (existing != null &&
         _rawatTemplates.containsKey(existing.templateJenis)) {
       return existing.templateJenis;
@@ -1100,7 +1103,8 @@ class _AbsensiKemandoranHubScreenState
     setState(() {});
     await _persistHubData(showSnack: true);
   }
-    Future<void> _hapusItemRawat(_ItemRawatMaterial item) async {
+
+  Future<void> _hapusItemRawat(_ItemRawatMaterial item) async {
     final key = _scopeKey();
     final list = List<_ItemRawatMaterial>.from(
         _rawatMaterialHarian[key] ?? const <_ItemRawatMaterial>[])
@@ -1401,6 +1405,7 @@ class _AbsensiKemandoranHubScreenState
       },
     );
   }
+// --- AKHIR BAGIAN 5 ---
     @override
   Widget build(BuildContext context) {
     final anggota = _currentAnggotaList();
@@ -1826,4 +1831,164 @@ class _AbsensiKemandoranHubScreenState
                                           onPressed: () =>
                                               _hapusItemRawat(item),
                                         ),
-                 
+                                      ],
+                                    ),
+                                    Text(
+                                      'Ha HI/SHI: ${_fmtNum(item.haHi)} / ${_fmtNum(item.haShi)} | Pokok HI/SHI: ${_fmtInt(item.pokokHi)} / ${_fmtInt(item.pokokShi)}',
+                                      style: const TextStyle(
+                                          fontSize: 11.5,
+                                          fontWeight: FontWeight.w600),
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      'Material (${item.namaMaterial}): HI ${_fmtNum(item.materialHi)} ${item.satuanMaterial} | SHI ${_fmtNum(item.materialShi)} ${item.satuanMaterial}',
+                                      style: const TextStyle(
+                                          fontSize: 11.5,
+                                          fontWeight: FontWeight.bold,
+                                          color: Color(0xFF047857)),
+                                    ),
+                                  ],
+                                ),
+                              )),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Card(
+                  elevation: 1,
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14)),
+                  child: Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            const Text(
+                              'REKAP LAPORAN ASISTEN (SEMUA MANDOR)',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w900,
+                                color: Color(0xFF064E3B),
+                              ),
+                            ),
+                            Text(
+                              'Total TK: $grandTotalTk (${grandPersen.toStringAsFixed(1)}%)',
+                              style: const TextStyle(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.bold,
+                                color: Color(0xFF047857),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const Divider(height: 16),
+                        ...rekapSemuaMandor.entries.map((entry) {
+                          final d = entry.value;
+                          final total = d['total'] ?? 0;
+                          final hadir = d['hadir'] ?? 0;
+                          final persen =
+                              total > 0 ? ((hadir / total) * 100) : 0.0;
+                          return Padding(
+                            padding: const EdgeInsets.only(bottom: 8),
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    entry.key,
+                                    style: const TextStyle(
+                                      fontSize: 12.5,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
+                                ),
+                                Text(
+                                  'TK: $total | Hadir: $hadir | ${persen.toStringAsFixed(1)}%',
+                                  style: const TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w700,
+                                    color: Color(0xFF064E3B),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          );
+                        }),
+                        const Divider(height: 12),
+                        Text(
+                          'Gabungan Hadir: $grandHadirTk dari $grandTotalTk TK (${grandPersen.toStringAsFixed(1)}%)',
+                          style: const TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w800,
+                            color: Color(0xFF0F172A),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: _catatanController,
+                  maxLines: 2,
+                  decoration: const InputDecoration(
+                    labelText: 'Catatan Lapangan / Keterangan Absensi',
+                    filled: true,
+                    fillColor: Colors.white,
+                    border: OutlineInputBorder(),
+                  ),
+                  onChanged: (val) {
+                    _catatanHarian[_scopeKey()] = val;
+                  },
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: const Color(0xFF064E3B),
+                          side: const BorderSide(color: Color(0xFF064E3B)),
+                          padding: const EdgeInsets.symmetric(vertical: 13),
+                          shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12)),
+                        ),
+                        onPressed: _bukaPosterAbsensi,
+                        icon: const Icon(Icons.image_outlined),
+                        label: const Text(
+                          'Poster',
+                          style: TextStyle(fontWeight: FontWeight.bold),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      flex: 2,
+                      child: ElevatedButton.icon(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: const Color(0xFF059669),
+                          foregroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(vertical: 13),
+                          shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12)),
+                        ),
+                        onPressed: _bagikanLaporanAsistenWa,
+                        icon: const Icon(Icons.share),
+                        label: const Text(
+                          'Simpan & Share Laporan WA',
+                          style: TextStyle(fontWeight: FontWeight.bold),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+    );
+  }
+}
+// --- AKHIR BAGIAN 6 ---
