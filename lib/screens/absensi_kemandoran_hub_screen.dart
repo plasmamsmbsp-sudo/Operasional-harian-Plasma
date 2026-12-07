@@ -26,15 +26,18 @@ class AbsensiKemandoranHubScreen extends StatefulWidget {
 
 class _AbsensiKemandoranHubScreenState
     extends State<AbsensiKemandoranHubScreen> {
-  static const String _prefsKey = 'kencana_absensi_kemandoran_hub_v4';
-  static const String _masterRosterKey = 'kencana_master_roster_absensi_v4';
+  static const String _prefsKey = 'kencana_absensi_kemandoran_hub_v5';
+  static const String _masterRosterKey = 'kencana_master_roster_absensi_v5';
 
   static const List<String> _statusOptions = [
     'Hadir',
     'Sakit',
+    'Mangkir',
     'Izin',
-    'Alpha',
     'Cuti',
+    'Training',
+    'Keluar',
+    'Masuk (Baru)',
   ];
 
   late DateTime _tanggal;
@@ -56,17 +59,17 @@ class _AbsensiKemandoranHubScreenState
   ];
 
   final List<String> _mandorList = [
+    'SUPERVISI',
     'Mandor Panen',
-    'Mandor Chemis',
     'Mandor Rawat',
-    'Mandor Transport',
+    'Mandor Loading',
   ];
 
   final Map<String, List<String>> _kategoriPerMandor = {
+    'SUPERVISI': ['Supervisi'],
     'Mandor Panen': ['Panen', 'Kutipan Brondolan', 'Langsir'],
-    'Mandor Chemis': ['Chemis', 'Chemis Gawangan', 'Chemis Piringan'],
-    'Mandor Rawat': ['Pupuk', 'Oles Anak Kayu', 'Tebas Gawangan', 'Pruning'],
-    'Mandor Transport': ['Muat TBS', 'Angkut PKS', 'Restan'],
+    'Mandor Rawat': ['Semprot & Manual', 'Pupuk', 'Oles Anak Kayu'],
+    'Mandor Loading': ['Loading / Muat TBS', 'Angkut PKS'],
   };
 
   Map<String, List<String>> _masterAnggota = {};
@@ -104,7 +107,7 @@ class _AbsensiKemandoranHubScreenState
 
     _estate = (widget.initialEstate ?? '').trim().isNotEmpty
         ? widget.initialEstate!.trim()
-        : 'PT. STN';
+        : 'PT.STN';
 
     _loadHubData();
   }
@@ -118,11 +121,11 @@ class _AbsensiKemandoranHubScreenState
   }
 
   String _tglKey(DateTime d) => DateFormat('yyyy-MM-dd').format(d);
-  String _rosterKey() => '$_koperasi|$_selectedMandor\vert{}$_selectedKategori';
+  String _rosterKey() => '$_koperasi|$_selectedMandor|$_selectedKategori';
   String _absenKey(String nama) =>
-      '${_tglKey(_tanggal)}|$_koperasi\vert{}$_selectedMandor|$_selectedKategori\vert{}$nama';
+      '${_tglKey(_tanggal)}|$_koperasi|$_selectedMandor|$_selectedKategori|$nama';
   String _scopeKey() =>
-      '${_tglKey(_tanggal)}\vert{}$_koperasi|$_selectedMandor\vert{}$_selectedKategori';
+      '${_tglKey(_tanggal)}|$_koperasi|$_selectedMandor|$_selectedKategori';
 
   Map<String, List<String>> _parseRosterMap(dynamic rawMap) {
     final res = <String, List<String>>{};
@@ -233,8 +236,8 @@ class _AbsensiKemandoranHubScreenState
       if (mounted) setState(() => _isLoading = false);
     }
   }
-// --- AKHIR BAGIAN 2 ---
-    Future<void> _persistHubData({bool showSnack = false}) async {
+
+  Future<void> _persistHubData({bool showSnack = false}) async {
     setState(() => _isSaving = true);
     try {
       final scope = _scopeKey();
@@ -275,8 +278,8 @@ class _AbsensiKemandoranHubScreenState
       if (mounted) setState(() => _isSaving = false);
     }
   }
-
-  List<String> _currentKategoriList() {
+// --- AKHIR BAGIAN 2 ---
+    List<String> _currentKategoriList() {
     final list = _kategoriPerMandor[_selectedMandor];
     return (list == null || list.isEmpty) ? ['Umum'] : list;
   }
@@ -406,8 +409,8 @@ class _AbsensiKemandoranHubScreenState
       );
     }
   }
-// --- AKHIR BAGIAN 3 ---
-    Future<void> _bukaEditSeluruhMasterDialog() async {
+
+  Future<void> _bukaEditSeluruhMasterDialog() async {
     await showDialog(
       context: context,
       builder: (ctx) => StatefulBuilder(
@@ -539,7 +542,7 @@ class _AbsensiKemandoranHubScreenState
                       );
                     }),
                     const Divider(),
-                    const Text('2. Master Mandor',
+                    const Text('2. Master Kemandoran',
                         style: TextStyle(fontWeight: FontWeight.bold)),
                     ...List.generate(_mandorList.length, (i) {
                       final m = _mandorList[i];
@@ -554,7 +557,7 @@ class _AbsensiKemandoranHubScreenState
                               icon: const Icon(Icons.edit,
                                   color: Color(0xFF1D4ED8), size: 20),
                               onPressed: () => editStringItem(
-                                title: 'Edit Nama Mandor',
+                                title: 'Edit Nama Kemandoran',
                                 initialValue: m,
                                 onSaved: (baru) async {
                                   final kats = _kategoriPerMandor.remove(m);
@@ -721,7 +724,7 @@ class _AbsensiKemandoranHubScreenState
       ),
     );
   }
-// --- AKHIR BAGIAN 4 ---
+// --- AKHIR BAGIAN 3 ---
     Future<void> _tambahAnggota() async {
     final nama = _namaController.text.trim();
     if (nama.isEmpty) return;
@@ -842,7 +845,7 @@ class _AbsensiKemandoranHubScreenState
           controller: _kategoriBaruController,
           autofocus: true,
           decoration: const InputDecoration(
-            hintText: 'Contoh: Panen / Chemis / Pupuk',
+            hintText: 'Contoh: Panen / Semprot & Manual / Pupuk',
             border: OutlineInputBorder(),
           ),
         ),
@@ -874,183 +877,200 @@ class _AbsensiKemandoranHubScreenState
       await _persistHubData();
     }
   }
-// --- AKHIR BAGIAN 5 ---
-    Map<String, Map<String, int>> _hitungRekapSemuaMandor() {
+
+  Map<String, Map<String, int>> _hitungRekapSemuaMandor() {
     final tglPrefix = '${_tglKey(_tanggal)}|$_koperasi|';
     final hasil = <String, Map<String, int>>{};
 
     for (final mandor in _mandorList) {
       final kats = _kategoriPerMandor[mandor] ?? const ['Umum'];
+      int tersedia = 0;
       int hadir = 0;
       int sakit = 0;
+      int mangkir = 0;
       int izin = 0;
-      int alpha = 0;
       int cuti = 0;
+      int training = 0;
+      int keluar = 0;
+      int masukBaru = 0;
 
       for (final kat in kats) {
         final roster = _masterAnggota['$_koperasi|$mandor|$kat'] ?? const [];
         for (final nama in roster) {
           final st = _kehadiranHarian['$tglPrefix$mandor|$kat|$nama'] ?? 'Hadir';
-          switch (st) {
-            case 'Sakit':
-              sakit++;
-              break;
-            case 'Izin':
-              izin++;
-              break;
-            case 'Alpha':
-              alpha++;
-              break;
-            case 'Cuti':
-              cuti++;
-              break;
-            default:
-              hadir++;
+          tersedia++;
+          if (st == 'Sakit') {
+            sakit++;
+          } else if (st == 'Mangkir' || st == 'Alpha') {
+            mangkir++;
+          } else if (st == 'Izin') {
+            izin++;
+          } else if (st == 'Cuti') {
+            cuti++;
+          } else if (st == 'Training' || st == 'Traning') {
+            training++;
+          } else if (st == 'Keluar') {
+            keluar++;
+          } else if (st == 'Masuk (Baru)') {
+            masukBaru++;
+          } else {
+            hadir++;
           }
         }
       }
 
       hasil[mandor] = {
-        'total': hadir + sakit + izin + alpha + cuti,
+        'tersedia': tersedia,
         'hadir': hadir,
         'sakit': sakit,
+        'mangkir': mangkir,
         'izin': izin,
-        'alpha': alpha,
         'cuti': cuti,
+        'training': training,
+        'keluar': keluar,
+        'masukBaru': masukBaru,
       };
     }
 
     return hasil;
   }
 
-  String _susunRekapPerNamaPerKemandoranWa() {
-    final tglStr = DateFormat('EEEE, dd MMM yyyy', 'id_ID').format(_tanggal);
-    final tglPrefix = '${_tglKey(_tanggal)}|$_koperasi|';
-    final buf = StringBuffer()
-      ..writeln('*REKAP ABSENSI PER NAMA PER KEMANDORAN*')
-      ..writeln('Tanggal : $tglStr')
-      ..writeln('Unit    : $_koperasi ($_estate)')
-      ..writeln('====================================');
+  String _susunLaporanMandorWa() {
+    final tglStr = DateFormat('dd-MM-yyyy').format(_tanggal);
+    final anggota = _currentAnggotaList();
 
-    for (final mandor in _mandorList) {
-      final kats = _kategoriPerMandor[mandor] ?? const ['Umum'];
-      int mTotal = 0, mHadir = 0, mSakit = 0, mIzin = 0, mAlpha = 0, mCuti = 0;
-      final detailLines = <String>[];
+    final hadirList = <String>[];
+    final sakitList = <String>[];
+    final mangkirList = <String>[];
+    final izinList = <String>[];
+    final cutiList = <String>[];
 
-      for (final kat in kats) {
-        final roster = _masterAnggota['$_koperasi|$mandor|$kat'] ?? const [];
-        if (roster.isEmpty) continue;
-        detailLines.add('  [$kat]');
-        int idx = 1;
-        for (final nama in roster) {
-          final st = _kehadiranHarian['$tglPrefix$mandor|$kat|$nama'] ?? 'Hadir';
-          mTotal++;
-          if (st == 'Sakit') {
-            mSakit++;
-          } else if (st == 'Izin') {
-            mIzin++;
-          } else if (st == 'Alpha') {
-            mAlpha++;
-          } else if (st == 'Cuti') {
-            mCuti++;
-          } else {
-            mHadir++;
-          }
-          detailLines.add('   ${idx++}. $nama — *$st*');
-        }
-      }
-
-      final persen = mTotal > 0 ? ((mHadir / mTotal) * 100) : 0.0;
-      buf.writeln('*$mandor*');
-      if (detailLines.isEmpty) {
-        buf.writeln('  (Belum ada data anggota)');
+    for (final nama in anggota) {
+      final st = _kehadiranHarian[_absenKey(nama)] ?? 'Hadir';
+      if (st == 'Sakit') {
+        sakitList.add(nama);
+      } else if (st == 'Mangkir' || st == 'Alpha') {
+        mangkirList.add(nama);
+      } else if (st == 'Izin') {
+        izinList.add(nama);
+      } else if (st == 'Cuti') {
+        cutiList.add(nama);
       } else {
-        for (final line in detailLines) {
-          buf.writeln(line);
-        }
+        hadirList.add(nama);
       }
-      buf.writeln(
-        '  Total: *$mTotal* | H:*$mHadir* S:*$mSakit* I:*$mIzin* A:*$mAlpha* C:*$mCuti* | Hadir: *${persen.toStringAsFixed(1)}%* [Absen: ${(100 - persen).clamp(0, 100).toStringAsFixed(1)}%]',
-      );
-      buf.writeln('------------------------------------');
     }
 
+    final totalTk = anggota.length;
+    final persen =
+        totalTk > 0 ? ((hadirList.length / totalTk) * 100) : 0.0;
+
+    void tulisDaftar(StringBuffer b, String judul, List<String> daftar) {
+      b.writeln(judul);
+      if (daftar.isEmpty) {
+        b.writeln('-');
+      } else {
+        for (int i = 0; i < daftar.length; i++) {
+          b.writeln('${i + 1}. ${daftar[i]}');
+        }
+      }
+      b.writeln('Total : ${daftar.length}');
+      b.writeln();
+    }
+
+    final buf = StringBuffer()
+      ..writeln('Tanggal : $tglStr')
+      ..writeln('Kop : $_koperasi')
+      ..writeln('Kemandoran : $_selectedMandor ($_selectedKategori)')
+      ..writeln()
+      ..writeln('Total TK : $totalTk')
+      ..writeln();
+
+    tulisDaftar(buf, 'Hadir', hadirList);
+    tulisDaftar(buf, 'Sakit', sakitList);
+    tulisDaftar(buf, 'Mangkir', mangkirList);
+    tulisDaftar(buf, 'Izin', izinList);
+    tulisDaftar(buf, 'Cuti', cutiList);
+
+    buf.writeln('Persentase kehadiran : ${persen.toStringAsFixed(1)}%');
     final catatan = _catatanController.text.trim();
-    if (catatan.isNotEmpty) buf.writeln('Catatan: $catatan');
+    if (catatan.isNotEmpty) {
+      buf.writeln('Catatan : $catatan');
+    }
     return buf.toString().trim();
   }
 
-  String _susunRekapanGlobalAsistenWa() {
-    final tglStr = DateFormat('EEEE, dd MMM yyyy', 'id_ID').format(_tanggal);
+  String _susunLaporanRekapanAsistenWa() {
+    final hariStr = DateFormat('EEEE', 'id_ID').format(_tanggal);
+    final tglStr = DateFormat('dd-MM-yyyy').format(_tanggal);
     final rekap = _hitungRekapSemuaMandor();
 
-    int gTotal = 0, gHadir = 0, gSakit = 0, gIzin = 0, gAlpha = 0, gCuti = 0;
     final buf = StringBuffer()
-      ..writeln('*REKAPAN GLOBAL ASISTEN PER KEMANDORAN*')
-      ..writeln('Tanggal : $tglStr')
-      ..writeln('Unit    : $_koperasi ($_estate)')
-      ..writeln('====================================');
+      ..writeln('*LAPORAN ABSENSI*')
+      ..writeln('Afdeling : $_koperasi')
+      ..writeln('Estate : $_estate')
+      ..writeln('Hari : $hariStr')
+      ..writeln('Tgl : $tglStr')
+      ..writeln('____________________________');
 
+    int no = 1;
     rekap.forEach((mandor, d) {
-      final t = d['total'] ?? 0;
-      final h = d['hadir'] ?? 0;
-      final s = d['sakit'] ?? 0;
-      final i = d['izin'] ?? 0;
-      final a = d['alpha'] ?? 0;
-      final c = d['cuti'] ?? 0;
-      final pHadir = t > 0 ? ((h / t) * 100) : 0.0;
-      final pAbsen = t > 0 ? (((t - h) / t) * 100) : 0.0;
+      final tersedia = d['tersedia'] ?? 0;
+      final hadir = d['hadir'] ?? 0;
+      final mangkir = d['mangkir'] ?? 0;
+      final sakit = d['sakit'] ?? 0;
+      final izin = d['izin'] ?? 0;
+      final cuti = d['cuti'] ?? 0;
+      final training = d['training'] ?? 0;
+      final keluar = d['keluar'] ?? 0;
+      final masukBaru = d['masukBaru'] ?? 0;
+      final persen = tersedia > 0 ? ((hadir / tersedia) * 100).round() : 0;
 
-      gTotal += t;
-      gHadir += h;
-      gSakit += s;
-      gIzin += i;
-      gAlpha += a;
-      gCuti += c;
-
-      buf.writeln(
-        '*$mandor*: TK *$t* | H:*$h* S:*$s* I:*$i* A:*$a* C:*$c* | Hadir: *${pHadir.toStringAsFixed(1)}%* (Tidak Hadir: ${pAbsen.toStringAsFixed(1)}%)',
-      );
+      buf
+        ..writeln('${no++}. $mandor')
+        ..writeln('Tersedia : $tersedia hk')
+        ..writeln('Hadir : $hadir hk')
+        ..writeln('% : $persen%')
+        ..writeln()
+        ..writeln('Cuti : ${cuti > 0 ? '$cuti HK' : 'HK'}')
+        ..writeln('Sakit : ${sakit > 0 ? '$sakit HK' : 'HK'}')
+        ..writeln('Mangkir : ${mangkir > 0 ? '$mangkir HK' : 'HK'}')
+        ..writeln('Izin : ${izin > 0 ? '$izin HK' : 'HK'}')
+        ..writeln('Traning : ${training > 0 ? '$training HK' : 'HK'}')
+        ..writeln('Keluar : ${keluar > 0 ? '$keluar HK' : 'HK'}')
+        ..writeln('Masuk (Baru) : ${masukBaru > 0 ? '$masukBaru HK' : '- HK'}')
+        ..writeln('____________________________');
     });
 
-    final gPersenHadir = gTotal > 0 ? ((gHadir / gTotal) * 100) : 0.0;
-    final gPersenAbsen = gTotal > 0 ? (((gTotal - gHadir) / gTotal) * 100) : 0.0;
-
-    buf
-      ..writeln('====================================')
-      ..writeln('TOTAL GLOBAL ASISTEN:')
-      ..writeln('TK: *$gTotal* | H:*$gHadir* S:*$gSakit* I:*$gIzin* A:*$gAlpha* C:*$gCuti*')
-      ..writeln(
-          'Persentase Hadir: *${gPersenHadir.toStringAsFixed(1)}%* | Tidak Hadir: *${gPersenAbsen.toStringAsFixed(1)}%*');
-
     final catatan = _catatanController.text.trim();
-    if (catatan.isNotEmpty) buf.writeln('Catatan: $catatan');
+    if (catatan.isNotEmpty) {
+      buf.writeln('Catatan : $catatan');
+    }
     return buf.toString().trim();
   }
 
-  Future<void> _bagikanRekapPerNamaWa() async {
+  Future<void> _bagikanLaporanMandorWa() async {
     await _persistHubData();
-    await Share.share(_susunRekapPerNamaPerKemandoranWa());
+    await Share.share(_susunLaporanMandorWa());
   }
 
-  Future<void> _bagikanRekapanGlobalAsistenWa() async {
+  Future<void> _bagikanRekapanAsistenWa() async {
     await _persistHubData();
-    await Share.share(_susunRekapanGlobalAsistenWa());
+    await Share.share(_susunLaporanRekapanAsistenWa());
   }
-// --- AKHIR BAGIAN 6 ---
+// --- AKHIR BAGIAN 4 ---
     Future<void> _bukaPosterAbsensi() async {
     await _persistHubData();
     if (!mounted) return;
-    final tglStr = DateFormat('dd MMM yyyy', 'id_ID').format(_tanggal);
+    final tglStr = DateFormat('dd-MM-yyyy').format(_tanggal);
     final rekap = _hitungRekapSemuaMandor();
 
-    int gTotal = 0, gHadir = 0, gSakit = 0, gIzin = 0, gAlpha = 0, gCuti = 0;
+    int gTotal = 0, gHadir = 0, gSakit = 0, gIzin = 0, gMangkir = 0, gCuti = 0;
     rekap.forEach((_, d) {
-      gTotal += d['total'] ?? 0;
+      gTotal += d['tersedia'] ?? 0;
       gHadir += d['hadir'] ?? 0;
       gSakit += d['sakit'] ?? 0;
       gIzin += d['izin'] ?? 0;
-      gAlpha += d['alpha'] ?? 0;
+      gMangkir += d['mangkir'] ?? 0;
       gCuti += d['cuti'] ?? 0;
     });
     final persenHadir = gTotal > 0 ? ((gHadir / gTotal) * 100) : 0.0;
@@ -1171,9 +1191,9 @@ class _AbsensiKemandoranHubScreenState
                                 mainAxisAlignment:
                                     MainAxisAlignment.spaceBetween,
                                 children: [
-                                  const Text(
-                                    'PT KENCANA AGRI • AREA 4',
-                                    style: TextStyle(
+                                  Text(
+                                    '$_koperasi • $_estate',
+                                    style: const TextStyle(
                                       color: Color(0xFFFACC15),
                                       fontSize: 11,
                                       fontWeight: FontWeight.w900,
@@ -1199,7 +1219,7 @@ class _AbsensiKemandoranHubScreenState
                                 ),
                               ),
                               Text(
-                                'Unit: $_koperasi • TK: $gTotal • Hadir: $gHadir (${persenHadir.toStringAsFixed(1)}%)',
+                                'TK: $gTotal • Hadir: $gHadir (${persenHadir.toStringAsFixed(1)}%)',
                                 style: const TextStyle(
                                   color: Color(0xFFA7F3D0),
                                   fontSize: 11.5,
@@ -1213,17 +1233,18 @@ class _AbsensiKemandoranHubScreenState
                                 children: [
                                   _badgePoster('Hadir', gHadir),
                                   _badgePoster('Sakit', gSakit),
+                                  _badgePoster('Mangkir', gMangkir),
                                   _badgePoster('Izin', gIzin),
-                                  _badgePoster('Alpha', gAlpha),
                                   _badgePoster('Cuti', gCuti),
                                 ],
                               ),
                               const SizedBox(height: 10),
                               ...rekap.entries.map((entry) {
                                 final d = entry.value;
-                                final t = d['total'] ?? 0;
+                                final t = d['tersedia'] ?? 0;
                                 final h = d['hadir'] ?? 0;
-                                final p = t > 0 ? ((h / t) * 100) : 0.0;
+                                final p =
+                                    t > 0 ? ((h / t) * 100).round() : 0;
                                 return Container(
                                   margin: const EdgeInsets.only(bottom: 5),
                                   padding: const EdgeInsets.symmetric(
@@ -1245,7 +1266,7 @@ class _AbsensiKemandoranHubScreenState
                                         ),
                                       ),
                                       Text(
-                                        'TK $t | H $h (${p.toStringAsFixed(1)}%)',
+                                        'TK $t | H $h ($p%)',
                                         style: const TextStyle(
                                           color: Color(0xFFFACC15),
                                           fontWeight: FontWeight.bold,
@@ -1280,10 +1301,10 @@ class _AbsensiKemandoranHubScreenState
                           ),
                           onPressed: () async {
                             Navigator.pop(ctx);
-                            await _bagikanRekapanGlobalAsistenWa();
+                            await _bagikanRekapanAsistenWa();
                           },
                           icon: const Icon(Icons.share, size: 17),
-                          label: const Text('Share Global',
+                          label: const Text('Share Asisten',
                               style: TextStyle(fontSize: 12)),
                         ),
                       ),
@@ -1316,12 +1337,12 @@ class _AbsensiKemandoranHubScreenState
       ),
     );
   }
-// --- AKHIR BAGIAN 7 ---
+// --- AKHIR BAGIAN 5 ---
     @override
   Widget build(BuildContext context) {
     final anggota = _currentAnggotaList();
     final kategoriList = _currentKategoriList();
-    final tglLabel = DateFormat('dd MMM yyyy', 'id_ID').format(_tanggal);
+    final tglLabel = DateFormat('dd-MM-yyyy').format(_tanggal);
     final rekapSemuaMandor = _hitungRekapSemuaMandor();
 
     final unitDropdownItems = <String>{
@@ -1331,17 +1352,17 @@ class _AbsensiKemandoranHubScreenState
 
     int hadirCount = 0;
     int sakitCount = 0;
+    int mangkirCount = 0;
     int izinCount = 0;
-    int alphaCount = 0;
     int cutiCount = 0;
     for (final nama in anggota) {
       final st = _kehadiranHarian[_absenKey(nama)] ?? 'Hadir';
       if (st == 'Sakit') {
         sakitCount++;
+      } else if (st == 'Mangkir' || st == 'Alpha') {
+        mangkirCount++;
       } else if (st == 'Izin') {
         izinCount++;
-      } else if (st == 'Alpha') {
-        alphaCount++;
       } else if (st == 'Cuti') {
         cutiCount++;
       } else {
@@ -1354,7 +1375,7 @@ class _AbsensiKemandoranHubScreenState
     int grandTotalTk = 0;
     int grandHadirTk = 0;
     rekapSemuaMandor.forEach((_, d) {
-      grandTotalTk += d['total'] ?? 0;
+      grandTotalTk += d['tersedia'] ?? 0;
       grandHadirTk += d['hadir'] ?? 0;
     });
     final grandPersen =
@@ -1373,7 +1394,7 @@ class _AbsensiKemandoranHubScreenState
               style: TextStyle(fontSize: 15, fontWeight: FontWeight.w900),
             ),
             Text(
-              'Master Data • Rekap Per Nama • Rekap Asisten',
+              'Laporan Mandor • Rekapan Asisten • Poster',
               style: TextStyle(fontSize: 10.5, color: Color(0xFFA7F3D0)),
             ),
           ],
@@ -1396,8 +1417,8 @@ class _AbsensiKemandoranHubScreenState
             icon: const Icon(Icons.image_outlined),
           ),
           IconButton(
-            tooltip: 'Bagikan Rekap Global Asisten',
-            onPressed: _bagikanRekapanGlobalAsistenWa,
+            tooltip: 'Bagikan Rekapan Asisten',
+            onPressed: _bagikanRekapanAsistenWa,
             icon: const Icon(Icons.share),
           ),
         ],
@@ -1434,7 +1455,7 @@ class _AbsensiKemandoranHubScreenState
                                 value: _koperasi,
                                 isExpanded: true,
                                 decoration: const InputDecoration(
-                                  labelText: 'Unit / Koperasi',
+                                  labelText: 'Kop / Afdeling',
                                   isDense: true,
                                   border: OutlineInputBorder(),
                                 ),
@@ -1468,7 +1489,7 @@ class _AbsensiKemandoranHubScreenState
                                 value: _selectedMandor,
                                 isExpanded: true,
                                 decoration: const InputDecoration(
-                                  labelText: 'Mandor',
+                                  labelText: 'Kemandoran',
                                   isDense: true,
                                   border: OutlineInputBorder(),
                                 ),
@@ -1503,7 +1524,7 @@ class _AbsensiKemandoranHubScreenState
                                     : kategoriList.first,
                                 isExpanded: true,
                                 decoration: const InputDecoration(
-                                  labelText: 'Kategori Kerja',
+                                  labelText: 'Kategori',
                                   isDense: true,
                                   border: OutlineInputBorder(),
                                 ),
@@ -1554,7 +1575,7 @@ class _AbsensiKemandoranHubScreenState
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
                           Text(
-                            'TK: ${anggota.length} • Hadir: ${persenAktif.toStringAsFixed(1)}%',
+                            'Total TK: ${anggota.length} • Hadir: ${persenAktif.toStringAsFixed(1)}%',
                             style: const TextStyle(
                               color: Colors.white,
                               fontSize: 12,
@@ -1575,10 +1596,10 @@ class _AbsensiKemandoranHubScreenState
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        'H: $hadirCount | S: $sakitCount | I: $izinCount | A: $alphaCount | C: $cutiCount',
+                        'Hadir: $hadirCount | Sakit: $sakitCount | Mangkir: $mangkirCount | Izin: $izinCount | Cuti: $cutiCount',
                         style: const TextStyle(
                           color: Color(0xFFA7F3D0),
-                          fontSize: 11.5,
+                          fontSize: 11,
                           fontWeight: FontWeight.w700,
                         ),
                       ),
@@ -1625,7 +1646,7 @@ class _AbsensiKemandoranHubScreenState
                       border: Border.all(color: const Color(0xFFE2E8F0)),
                     ),
                     child: const Text(
-                      'Belum ada anggota di master data untuk unit, mandor, dan kategori ini.',
+                      'Belum ada anggota di master data untuk kop, kemandoran, dan kategori ini.',
                       textAlign: TextAlign.center,
                       style: TextStyle(color: Colors.black54, fontSize: 12.5),
                     ),
@@ -1662,7 +1683,7 @@ class _AbsensiKemandoranHubScreenState
                                         value: st,
                                         child: Text(st,
                                             style:
-                                                const TextStyle(fontSize: 12.5)),
+                                                const TextStyle(fontSize: 12)),
                                       ))
                                   .toList(),
                               onChanged: (val) {
@@ -1702,9 +1723,9 @@ class _AbsensiKemandoranHubScreenState
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
                             Text(
-                              'REKAP PER NAMA ($_selectedMandor • $_selectedKategori)',
+                              'ABSENSI MANDOR ($_selectedMandor)',
                               style: const TextStyle(
-                                fontSize: 11.5,
+                                fontSize: 12,
                                 fontWeight: FontWeight.w900,
                                 color: Color(0xFF064E3B),
                               ),
@@ -1721,60 +1742,21 @@ class _AbsensiKemandoranHubScreenState
                         ),
                         const SizedBox(height: 6),
                         Text(
-                          'Total Hadir: $hadirCount | Sakit: $sakitCount | Izin: $izinCount | Alpha: $alphaCount | Cuti: $cutiCount',
+                          'Total TK: ${anggota.length} | H:$hadirCount S:$sakitCount M:$mangkirCount I:$izinCount C:$cutiCount',
                           style: const TextStyle(
                             fontSize: 11.5,
                             fontWeight: FontWeight.w700,
                             color: Color(0xFF0F172A),
                           ),
                         ),
-                        const Divider(height: 12),
-                        if (anggota.isEmpty)
-                          const Text(
-                            'Belum ada nama pekerja untuk direkap.',
-                            style:
-                                TextStyle(fontSize: 12, color: Colors.black54),
-                          )
-                        else
-                          ...List.generate(anggota.length, (i) {
-                            final nama = anggota[i];
-                            final st =
-                                _kehadiranHarian[_absenKey(nama)] ?? 'Hadir';
-                            final pNama = st == 'Hadir' ? '100%' : '0%';
-                            return Padding(
-                              padding: const EdgeInsets.only(bottom: 4),
-                              child: Row(
-                                mainAxisAlignment:
-                                    MainAxisAlignment.spaceBetween,
-                                children: [
-                                  Expanded(
-                                    child: Text(
-                                      '${i + 1}. $nama',
-                                      style: const TextStyle(fontSize: 12),
-                                    ),
-                                  ),
-                                  Text(
-                                    '$st ($pNama)',
-                                    style: TextStyle(
-                                      fontSize: 11.5,
-                                      fontWeight: FontWeight.bold,
-                                      color: st == 'Hadir'
-                                          ? const Color(0xFF065F46)
-                                          : Colors.red.shade700,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            );
-                          }),
                         const SizedBox(height: 8),
                         SizedBox(
                           width: double.infinity,
                           child: OutlinedButton.icon(
-                            onPressed: _bagikanRekapPerNamaWa,
+                            onPressed: _bagikanLaporanMandorWa,
                             icon: const Icon(Icons.send, size: 16),
                             label: const Text(
-                              'Kirim Rekapan Per Nama Per Kemandoran',
+                              'Kirim Laporan Absensi Mandor (WA)',
                               style: TextStyle(
                                   fontSize: 12, fontWeight: FontWeight.bold),
                             ),
@@ -1798,15 +1780,15 @@ class _AbsensiKemandoranHubScreenState
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
                             const Text(
-                              'REKAPAN GLOBAL ASISTEN PER KEMANDORAN',
+                              'REKAPAN ASISTEN (PER KEMANDORAN)',
                               style: TextStyle(
-                                fontSize: 11.5,
+                          fontSize: 11.5,
                                 fontWeight: FontWeight.w900,
                                 color: Color(0xFF064E3B),
                               ),
                             ),
                             Text(
-                              'Total TK: $grandTotalTk (${grandPersen.toStringAsFixed(1)}%)',
+                              'TK: $grandTotalTk (${grandPersen.toStringAsFixed(1)}%)',
                               style: const TextStyle(
                                 fontSize: 11.5,
                                 fontWeight: FontWeight.bold,
@@ -1818,10 +1800,11 @@ class _AbsensiKemandoranHubScreenState
                         const Divider(height: 16),
                         ...rekapSemuaMandor.entries.map((entry) {
                           final d = entry.value;
-                          final total = d['total'] ?? 0;
+                          final tersedia = d['tersedia'] ?? 0;
                           final hadir = d['hadir'] ?? 0;
-                          final persen =
-                              total > 0 ? ((hadir / total) * 100) : 0.0;
+                          final persen = tersedia > 0
+                              ? ((hadir / tersedia) * 100).round()
+                              : 0;
                           return Padding(
                             padding: const EdgeInsets.only(bottom: 8),
                             child: Row(
@@ -1837,7 +1820,7 @@ class _AbsensiKemandoranHubScreenState
                                   ),
                                 ),
                                 Text(
-                                  'TK: $total | H: $hadir | S:${d['sakit']} I:${d['izin']} A:${d['alpha']} C:${d['cuti']} | ${persen.toStringAsFixed(1)}%',
+                                  'Tersedia: $tersedia hk | Hadir: $hadir hk ($persen%)',
                                   style: const TextStyle(
                                     fontSize: 11.5,
                                     fontWeight: FontWeight.w700,
@@ -1848,15 +1831,6 @@ class _AbsensiKemandoranHubScreenState
                             ),
                           );
                         }),
-                        const Divider(height: 12),
-                        Text(
-                          'Gabungan Hadir: $grandHadirTk dari $grandTotalTk TK (${grandPersen.toStringAsFixed(1)}%)',
-                          style: const TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w800,
-                            color: Color(0xFF0F172A),
-                          ),
-                        ),
                       ],
                     ),
                   ),
@@ -1906,10 +1880,10 @@ class _AbsensiKemandoranHubScreenState
                           shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(12)),
                         ),
-                        onPressed: _bagikanRekapanGlobalAsistenWa,
+                        onPressed: _bagikanRekapanAsistenWa,
                         icon: const Icon(Icons.share),
                         label: const Text(
-                          'Share Rekap Asisten WA',
+                          'Share Rekapan Asisten',
                           style: TextStyle(fontWeight: FontWeight.bold),
                         ),
                       ),
@@ -1921,4 +1895,4 @@ class _AbsensiKemandoranHubScreenState
     );
   }
 }
-// --- AKHIR BAGIAN 8 ---
+// --- AKHIR BAGIAN 6 ---
