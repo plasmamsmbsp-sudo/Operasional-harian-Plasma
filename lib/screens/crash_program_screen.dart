@@ -1341,7 +1341,14 @@ class _CrashProgramScreenState extends State<CrashProgramScreen> {
           ),
           IconButton(
             tooltip: 'Kelola Kolom',
-            onPressed: _dialogKelolaKolom,
+                                onPressed: () {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text('Fitur kelola kolom segera hadir'),
+                        ),
+                      );
+                    },
+            
             icon: const Icon(Icons.view_column_outlined),
           ),
           IconButton(
