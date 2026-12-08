@@ -481,7 +481,8 @@ class _CrashProgramScreenState extends State<CrashProgramScreen> {
       );
     }
   }
-    Future<void> _syncCloud() async {
+  
+  Future<void> _syncCloud() async {
     await _saveData(showSnack: false);
     if (!mounted) return;
     setState(() => _isSyncing = true);
@@ -550,7 +551,7 @@ class _CrashProgramScreenState extends State<CrashProgramScreen> {
           } else if (ev.trim().isNotEmpty) {
             mergedExtra[ek] = (mergedExtra[ek] ?? '').isEmpty
                 ? ev
-                : '${mergedExtra[ek]},$ev';
+                : '${mergedExtra[ek]}, $ev';
           }
         });
         res[kode] = existing.copyWith(
@@ -1503,7 +1504,7 @@ class _CrashProgramScreenState extends State<CrashProgramScreen> {
     await _saveData(showSnack: false);
     if (!mounted) return;
     final tglStr = DateFormat('EEEE, dd MMM yyyy', 'id_ID').format(_tanggal);
-    String modePoster = 'harian'; // 'harian' atau 'global'
+    String modePoster = 'harian';
 
     await showModalBottomSheet(
       context: context,
@@ -1888,7 +1889,7 @@ class _CrashProgramScreenState extends State<CrashProgramScreen> {
       ],
     );
   }
-    @override
+   @override
   Widget build(BuildContext context) {
     final tglLabel = DateFormat('dd MMM yyyy', 'id_ID').format(_tanggal);
     final blokMap = _rekapPerBlok(_activeKategori);
@@ -2307,7 +2308,7 @@ class _CrashProgramScreenState extends State<CrashProgramScreen> {
                       ),
                     ),
                     const SizedBox(width: 8),
-                     Expanded(
+                 Expanded(
                       child: ElevatedButton.icon(
                         style: ElevatedButton.styleFrom(
                           backgroundColor: const Color(0xFF059669),
@@ -2331,3 +2332,4 @@ class _CrashProgramScreenState extends State<CrashProgramScreen> {
             ),
     );
   }
+}
