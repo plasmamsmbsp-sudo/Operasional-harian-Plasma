@@ -15,7 +15,6 @@ import 'rapor_panen_screen.dart';
 import 'settings_screen.dart';
 import 'crash_program_menu_button.dart';
 
-
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
 
@@ -78,7 +77,8 @@ class _HomeScreenState extends State<HomeScreen> {
       _userName = uName;
     });
   }
-    Future<void> _bukaModulAbsensi() async {
+
+  Future<void> _bukaModulAbsensi() async {
     final unitAktif =
         _filterUnit.trim().isEmpty || _filterUnit.toUpperCase() == 'SEMUA'
             ? 'Plasma BSP'
@@ -329,7 +329,7 @@ class _HomeScreenState extends State<HomeScreen> {
       builder: (ctx) => AlertDialog(
         title: const Text('Hapus Laporan?'),
         content: Text(
-            'Hapus laporan ${lap.namaAktivitas} tanggal ${DateFormat('dd/MM/yyyy').format(lap.tanggal)}?'),
+            'Hapus laporan ${lap.namaAktivitas} tanggal${DateFormat('dd/MM/yyyy').format(lap.tanggal)}?'),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
@@ -357,7 +357,8 @@ class _HomeScreenState extends State<HomeScreen> {
 
   void _bukaPosterAI(RealisasiLaporan lap) {
     final teksAktivitas = lap.namaAktivitas.toLowerCase();
-    if (teksAktivitas.contains('absen') || teksAktivitas.contains('kemandoran')) {
+    if (teksAktivitas.contains('absen') ||
+        teksAktivitas.contains('kemandoran')) {
       Navigator.push(
         context,
         MaterialPageRoute(
@@ -421,7 +422,7 @@ class _HomeScreenState extends State<HomeScreen> {
       );
       await Share.shareXFiles(
         [XFile(file.path)],
-        text: 'Rapor Produktivitas Pemanen & Blok ($_filterUnit - $periodeStr)',
+        text: 'Rapor Produktivitas Pemanen & Blok ($_filterUnit -$periodeStr)',
       );
     } catch (e) {
       if (mounted) {
@@ -544,7 +545,8 @@ class _HomeScreenState extends State<HomeScreen> {
       },
     );
   }
-    void _bukaLihatDetailDialog(RealisasiLaporan lap) {
+
+  void _bukaLihatDetailDialog(RealisasiLaporan lap) {
     final teksRincian = WaFormatterService.generateWhatsAppText(lap);
     showDialog(
       context: context,
@@ -605,8 +607,7 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
     );
   }
-
-  Future<void> _editLaporanSama(RealisasiLaporan lap) async {
+    Future<void> _editLaporanSama(RealisasiLaporan lap) async {
     if (lap.isLockedByHost && !_isHost) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -706,7 +707,8 @@ class _HomeScreenState extends State<HomeScreen> {
       laporanList: todayLhpList,
       blokMasterList: _blokMasterList,
     );
-        return Scaffold(
+
+    return Scaffold(
       backgroundColor: const Color(0xFFF8FAFC),
       appBar: AppBar(
         elevation: 0,
@@ -901,7 +903,7 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
         ],
       ),
-      body: RefreshIndicator(
+            body: RefreshIndicator(
         color: const Color(0xFF064E3B),
         onRefresh: () => _syncCloud(silent: false),
         child: CustomScrollView(
@@ -1172,12 +1174,15 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
               ),
             ),
-                                const SizedBox(height: 10),
-                    CrashProgramMenuButton(
-                      unit: _filterUnit == 'SEMUA' ? null : _filterUnit,
-                    ),
-            
-                        if (todayAgg.pemanenRanking.isNotEmpty)
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(12, 10, 12, 0),
+                child: CrashProgramMenuButton(
+                  unit: _filterUnit == 'SEMUA' ? null : _filterUnit,
+                ),
+              ),
+            ),
+            if (todayAgg.pemanenRanking.isNotEmpty)
               SliverToBoxAdapter(
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
