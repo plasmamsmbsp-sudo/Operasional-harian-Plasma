@@ -12,43 +12,60 @@ class CrashKolomDef {
   final String key;
   final String label;
   final bool isNumeric;
+  final bool enabled;
 
   const CrashKolomDef({
     required this.key,
     required this.label,
     this.isNumeric = true,
+    this.enabled = true,
   });
 
-  CrashKolomDef copyWith({String? label, bool? isNumeric}) => CrashKolomDef(
+  CrashKolomDef copyWith({
+    String? label,
+    bool? isNumeric,
+    bool? enabled,
+  }) =>
+      CrashKolomDef(
         key: key,
         label: label ?? this.label,
         isNumeric: isNumeric ?? this.isNumeric,
+        enabled: enabled ?? this.enabled,
       );
 
   Map<String, dynamic> toJson() => {
         'key': key,
         'label': label,
         'isNumeric': isNumeric,
+        'enabled': enabled,
       };
 
   factory CrashKolomDef.fromJson(Map<String, dynamic> j) => CrashKolomDef(
         key: (j['key'] ?? '').toString(),
         label: (j['label'] ?? '').toString(),
         isNumeric: j['isNumeric'] != false,
+        enabled: j['enabled'] != false,
       );
 }
 
+String _normalizeSatuan(String? raw) {
+  final s = (raw ?? '').trim().toLowerCase();
+  if (s == 'pokok' || s == 'pkk') return 'Pokok';
+  return 'Ha';
+}
 class MasterBlokRencana {
   final String blok;
   final double ha;
   final int pokok;
-  final double plan; // Plan/Rencana (Ha)
+  final double plan;
+  final String satuan;
 
   const MasterBlokRencana({
     required this.blok,
     required this.ha,
     required this.pokok,
     required this.plan,
+    this.satuan = 'Ha',
   });
 
   MasterBlokRencana copyWith({
@@ -56,12 +73,14 @@ class MasterBlokRencana {
     double? ha,
     int? pokok,
     double? plan,
+    String? satuan,
   }) =>
       MasterBlokRencana(
         blok: blok ?? this.blok,
         ha: ha ?? this.ha,
         pokok: pokok ?? this.pokok,
         plan: plan ?? this.plan,
+        satuan: satuan ?? this.satuan,
       );
 
   Map<String, dynamic> toJson() => {
@@ -69,6 +88,7 @@ class MasterBlokRencana {
         'ha': ha,
         'pokok': pokok,
         'plan': plan,
+        'satuan': _normalizeSatuan(satuan),
       };
 
   factory MasterBlokRencana.fromJson(Map<String, dynamic> j) =>
@@ -77,18 +97,21 @@ class MasterBlokRencana {
         ha: (j['ha'] as num?)?.toDouble() ?? 0,
         pokok: (j['pokok'] as num?)?.toInt() ?? 0,
         plan: (j['plan'] as num?)?.toDouble() ?? 0,
+        satuan: _normalizeSatuan(j['satuan']?.toString()),
       );
 }
 
 class CrashBlokRecord {
   final String id;
-  final String kategori; // Jenis pekerjaan
+  final String kategori;
   final String blok;
   final double ha;
   final int pokok;
-  final double plan; // Plan / Rencana (Ha)
-  final double hi; // Realisasi Hari Ini (Ha)
-  final double shi; // Realisasi Sampai Hari Ini (Ha)
+  final double plan;
+  final double hi;
+  final double shi;
+  final String satuan;
+  final bool diinputHariIni;
   final Map<String, String> extraValues;
 
   const CrashBlokRecord({
@@ -100,10 +123,12 @@ class CrashBlokRecord {
     required this.plan,
     required this.hi,
     required this.shi,
+    this.satuan = 'Ha',
+    this.diinputHariIni = false,
     this.extraValues = const {},
   });
 
-  double get sisaHa => (plan - shi) < 0 ? 0 : (plan - shi);
+  double get sisaPlan => (plan - shi) < 0 ? 0 : (plan - shi);
   double get persenRealisasi => plan > 0 ? ((shi / plan) * 100) : 0;
 
   CrashBlokRecord copyWith({
@@ -114,6 +139,8 @@ class CrashBlokRecord {
     double? plan,
     double? hi,
     double? shi,
+    String? satuan,
+    bool? diinputHariIni,
     Map<String, String>? extraValues,
   }) =>
       CrashBlokRecord(
@@ -125,6 +152,8 @@ class CrashBlokRecord {
         plan: plan ?? this.plan,
         hi: hi ?? this.hi,
         shi: shi ?? this.shi,
+        satuan: satuan ?? this.satuan,
+        diinputHariIni: diinputHariIni ?? this.diinputHariIni,
         extraValues: extraValues ?? this.extraValues,
       );
 
@@ -137,26 +166,32 @@ class CrashBlokRecord {
         'plan': plan,
         'hi': hi,
         'shi': shi,
+        'satuan': _normalizeSatuan(satuan),
+        'diinputHariIni': diinputHariIni,
         'extraValues': extraValues,
       };
 
-  factory CrashBlokRecord.fromJson(Map<String, dynamic> j) => CrashBlokRecord(
-        id: (j['id'] ?? '').toString(),
-        kategori: (j['kategori'] ?? 'Tebas Gawangan').toString(),
-        blok: (j['blok'] ?? '').toString().toUpperCase(),
-        ha: (j['ha'] as num?)?.toDouble() ?? 0,
-        pokok: (j['pokok'] as num?)?.toInt() ?? 0,
-        plan: (j['plan'] as num?)?.toDouble() ?? 0,
-        hi: (j['hi'] as num?)?.toDouble() ?? 0,
-        shi: (j['shi'] as num?)?.toDouble() ?? 0,
-        extraValues: (j['extraValues'] is Map)
-            ? (j['extraValues'] as Map).map(
-                (k, v) => MapEntry(k.toString(), v?.toString() ?? ''),
-              )
-            : const {},
-      );
+  factory CrashBlokRecord.fromJson(Map<String, dynamic> j) {
+    final hiVal = (j['hi'] as num?)?.toDouble() ?? 0;
+    return CrashBlokRecord(
+      id: (j['id'] ?? '').toString(),
+      kategori: (j['kategori'] ?? 'Tebas Gawangan').toString(),
+      blok: (j['blok'] ?? '').toString().toUpperCase(),
+      ha: (j['ha'] as num?)?.toDouble() ?? 0,
+      pokok: (j['pokok'] as num?)?.toInt() ?? 0,
+      plan: (j['plan'] as num?)?.toDouble() ?? 0,
+      hi: hiVal,
+      shi: (j['shi'] as num?)?.toDouble() ?? 0,
+      satuan: _normalizeSatuan(j['satuan']?.toString()),
+      diinputHariIni: j['diinputHariIni'] == true || hiVal > 0,
+      extraValues: (j['extraValues'] is Map)
+          ? (j['extraValues'] as Map).map(
+              (k, v) => MapEntry(k.toString(), v?.toString() ?? ''),
+            )
+          : const {},
+    );
+  }
 }
-// --- AKHIR BAGIAN 1 ---
 class CrashProgramScreen extends StatefulWidget {
   final DateTime? initialTanggal;
   final String? initialUnit;
@@ -172,7 +207,11 @@ class CrashProgramScreen extends StatefulWidget {
 }
 
 class _CrashProgramScreenState extends State<CrashProgramScreen> {
-  static const String _storageKey = 'kencana_ops_crash_program_v2';
+  static const String _storageKey = 'kencana_ops_crash_program_v3';
+  static const List<String> _legacyKeys = [
+    'kencana_ops_crash_program_v2',
+    'kencana_ops_crash_program_v1',
+  ];
 
   late DateTime _tanggal;
   late String _unit;
@@ -194,15 +233,17 @@ class _CrashProgramScreenState extends State<CrashProgramScreen> {
     'Pruning',
   ];
 
-  // Target rencana (Ha) per jenis pekerjaan
-  Map<String, double> _targetPekerjaanHa = {
+  Map<String, String> _satuanPekerjaan = {
+    'Tebas Gawangan': 'Ha',
+    'Pruning': 'Pokok',
+  };
+
+  Map<String, double> _targetPekerjaan = {
     'Tebas Gawangan': 0,
     'Pruning': 0,
   };
 
-  // Master rencana blok per "Unit|JenisPekerjaan"
   Map<String, List<MasterBlokRencana>> _masterBlokRencana = {};
-
   List<CrashKolomDef> _kolomTambahan = [];
   List<CrashBlokRecord> _records = [];
   final TextEditingController _catatanController = TextEditingController();
@@ -226,16 +267,43 @@ class _CrashProgramScreenState extends State<CrashProgramScreen> {
   String _tglKey() => DateFormat('yyyy-MM-dd').format(_tanggal);
   String _masterBlokKey(String unit, String jenis) => '$unit|$jenis';
 
-  String _fmtHa(double v) => v.toStringAsFixed(2);
+  String _fmtAngka(double v, String satuan) {
+    if (_normalizeSatuan(satuan) == 'Pokok') {
+      return NumberFormat('#,##0', 'id_ID').format(v.round());
+    }
+    return v.toStringAsFixed(2);
+  }
+
   String _fmtPct(double v) => '${v.toStringAsFixed(1)}%';
+  String _fmtHa(double v) => v.toStringAsFixed(2);
   String _fmtInt(num v) => NumberFormat('#,##0', 'id_ID').format(v.round());
+
+  String _satuanAktifJenis(String jenis) {
+    final fromMap = _satuanPekerjaan[jenis];
+    if (fromMap != null && fromMap.trim().isNotEmpty) {
+      return _normalizeSatuan(fromMap);
+    }
+    final blokMap = _rekapPerBlok(jenis);
+    if (blokMap.isNotEmpty) {
+      return _normalizeSatuan(blokMap.values.first.satuan);
+    }
+    return jenis.toLowerCase().contains('pruning') ? 'Pokok' : 'Ha';
+  }
+    Future<String?> _readRawStorage(SharedPreferences prefs) async {
+    final primary = prefs.getString(_storageKey);
+    if (primary != null && primary.isNotEmpty) return primary;
+    for (final k in _legacyKeys) {
+      final old = prefs.getString(k);
+      if (old != null && old.isNotEmpty) return old;
+    }
+    return null;
+  }
 
   Future<void> _loadData() async {
     setState(() => _isLoading = true);
     try {
       final prefs = await SharedPreferences.getInstance();
-      final raw = prefs.getString(_storageKey) ??
-          prefs.getString('kencana_ops_crash_program_v1');
+      final raw = await _readRawStorage(prefs);
       _records = [];
       _catatanController.text = '';
 
@@ -270,9 +338,22 @@ class _CrashProgramScreenState extends State<CrashProgramScreen> {
           _activeKategori = _jenisPekerjaanList.first;
         }
 
-        if (map['targetPekerjaanHa'] is Map) {
-          (map['targetPekerjaanHa'] as Map).forEach((k, v) {
-            _targetPekerjaanHa[k.toString()] = (v as num?)?.toDouble() ?? 0;
+        if (map['satuanPekerjaan'] is Map) {
+          (map['satuanPekerjaan'] as Map).forEach((k, v) {
+            _satuanPekerjaan[k.toString()] = _normalizeSatuan(v?.toString());
+          });
+        }
+        for (final j in _jenisPekerjaanList) {
+          _satuanPekerjaan[j] = _normalizeSatuan(
+            _satuanPekerjaan[j] ??
+                (j.toLowerCase().contains('pruning') ? 'Pokok' : 'Ha'),
+          );
+        }
+
+        final rawTarget = map['targetPekerjaan'] ?? map['targetPekerjaanHa'];
+        if (rawTarget is Map) {
+          rawTarget.forEach((k, v) {
+            _targetPekerjaan[k.toString()] = (v as num?)?.toDouble() ?? 0;
           });
         }
 
@@ -313,7 +394,6 @@ class _CrashProgramScreenState extends State<CrashProgramScreen> {
         }
       }
 
-      // Sinkronkan master blok rencana ke records hari ini agar HI/SHI siap diupdate
       _sinkronMasterKeRecordsHariIni();
     } finally {
       if (mounted) setState(() => _isLoading = false);
@@ -322,9 +402,12 @@ class _CrashProgramScreenState extends State<CrashProgramScreen> {
 
   void _sinkronMasterKeRecordsHariIni() {
     for (final jenis in _jenisPekerjaanList) {
+      final satuanJenis = _satuanAktifJenis(jenis);
       final masterList =
           _masterBlokRencana[_masterBlokKey(_unit, jenis)] ?? const [];
       for (final m in masterList) {
+        final satuanBlok =
+            _normalizeSatuan(m.satuan.isNotEmpty ? m.satuan : satuanJenis);
         final idx = _records.indexWhere(
           (r) =>
               r.kategori == jenis &&
@@ -341,6 +424,8 @@ class _CrashProgramScreenState extends State<CrashProgramScreen> {
               plan: m.plan,
               hi: 0,
               shi: 0,
+              satuan: satuanBlok,
+              diinputHariIni: false,
             ),
           );
         } else {
@@ -348,7 +433,8 @@ class _CrashProgramScreenState extends State<CrashProgramScreen> {
           _records[idx] = cur.copyWith(
             ha: cur.ha > 0 ? cur.ha : m.ha,
             pokok: cur.pokok > 0 ? cur.pokok : m.pokok,
-            plan: m.plan > 0 ? m.plan : cur.plan,
+            plan: cur.plan > 0 ? cur.plan : m.plan,
+            satuan: satuanBlok,
           );
         }
       }
@@ -374,7 +460,9 @@ class _CrashProgramScreenState extends State<CrashProgramScreen> {
     root['unit'] = _unit;
     root['unitList'] = _unitList;
     root['jenisPekerjaanList'] = _jenisPekerjaanList;
-    root['targetPekerjaanHa'] = _targetPekerjaanHa;
+    root['satuanPekerjaan'] = _satuanPekerjaan;
+    root['targetPekerjaan'] = _targetPekerjaan;
+    root['targetPekerjaanHa'] = _targetPekerjaan;
     root['masterBlokRencana'] = _masterBlokRencana.map(
       (k, list) => MapEntry(k, list.map((m) => m.toJson()).toList()),
     );
@@ -393,8 +481,7 @@ class _CrashProgramScreenState extends State<CrashProgramScreen> {
       );
     }
   }
-
-  Future<void> _syncCloud() async {
+    Future<void> _syncCloud() async {
     await _saveData(showSnack: false);
     if (!mounted) return;
     setState(() => _isSyncing = true);
@@ -425,27 +512,31 @@ class _CrashProgramScreenState extends State<CrashProgramScreen> {
     }
   }
 
-  // Hitung SHI per blok berdasarkan akumulasi HI dari awal tanggal tercatat s/d _tanggal aktif
-  Map<String, CrashBlokRecord> _rekapPerBlok(String jenis) {
-    final prefsFutureRecords = <String, List<CrashBlokRecord>>{};
-    // Ambil semua histori tanggal <= _tglKey() untuk akumulasi SHI per blok
-    final byDate = <String, dynamic>{};
-    // Catatan: _records berisi data tanggal aktif; SHI = histori HI sebelum tanggal aktif + HI tanggal aktif
-    return _rekapPerBlokInternal(jenis, byDate);
-  }
-
-  Map<String, CrashBlokRecord> _rekapPerBlokInternal(
-    String jenis,
-    Map<String, dynamic> unused,
-  ) {
+  Map<String, CrashBlokRecord> _rekapPerBlok(
+    String jenis, {
+    bool hanyaDiinputHariIni = false,
+  }) {
     final res = <String, CrashBlokRecord>{};
+    final defaultSatuan = _satuanAktifJenis(jenis);
+
     for (final r in _records.where((item) => item.kategori == jenis)) {
+      if (hanyaDiinputHariIni && !(r.diinputHariIni || r.hi > 0)) {
+        continue;
+      }
       final kode = r.blok.trim().toUpperCase();
       if (kode.isEmpty) continue;
+      final satuan =
+          _normalizeSatuan(r.satuan.isNotEmpty ? r.satuan : defaultSatuan);
       final shiOtomatis = r.shi >= r.hi ? r.shi : r.hi;
+
       final existing = res[kode];
       if (existing == null) {
-        res[kode] = r.copyWith(blok: kode, shi: shiOtomatis);
+        res[kode] = r.copyWith(
+          blok: kode,
+          shi: shiOtomatis,
+          satuan: satuan,
+          diinputHariIni: r.diinputHariIni || r.hi > 0,
+        );
       } else {
         final mergedExtra = <String, String>{...existing.extraValues};
         r.extraValues.forEach((ek, ev) {
@@ -459,7 +550,7 @@ class _CrashProgramScreenState extends State<CrashProgramScreen> {
           } else if (ev.trim().isNotEmpty) {
             mergedExtra[ek] = (mergedExtra[ek] ?? '').isEmpty
                 ? ev
-                : '${mergedExtra[ek]}, $ev';
+                : '${mergedExtra[ek]},$ev';
           }
         });
         res[kode] = existing.copyWith(
@@ -468,6 +559,9 @@ class _CrashProgramScreenState extends State<CrashProgramScreen> {
           plan: existing.plan > 0 ? existing.plan : r.plan,
           hi: existing.hi + r.hi,
           shi: existing.shi + shiOtomatis,
+          satuan: satuan,
+          diinputHariIni:
+              existing.diinputHariIni || r.diinputHariIni || r.hi > 0,
           extraValues: mergedExtra,
         );
       }
@@ -476,8 +570,14 @@ class _CrashProgramScreenState extends State<CrashProgramScreen> {
     return {for (final k in sortedKeys) k: res[k]!};
   }
 
-  Map<String, double> _ringkasanJenisPekerjaan(String jenis) {
-    final blokMap = _rekapPerBlok(jenis);
+  Map<String, double> _ringkasanJenisPekerjaan(
+    String jenis, {
+    bool hanyaDiinputHariIni = false,
+  }) {
+    final blokMap = _rekapPerBlok(
+      jenis,
+      hanyaDiinputHariIni: hanyaDiinputHariIni,
+    );
     double ha = 0, pokok = 0, planBlok = 0, hi = 0, shi = 0;
     for (final b in blokMap.values) {
       ha += b.ha;
@@ -486,8 +586,9 @@ class _CrashProgramScreenState extends State<CrashProgramScreen> {
       hi += b.hi;
       shi += b.shi;
     }
-    final targetOverride = _targetPekerjaanHa[jenis] ?? 0;
-    final totalRencana = targetOverride > 0 ? targetOverride : planBlok;
+    final targetOverride = _targetPekerjaan[jenis] ?? 0;
+    final totalRencana =
+        (!hanyaDiinputHariIni && targetOverride > 0) ? targetOverride : planBlok;
     final sisa = (totalRencana - shi) < 0 ? 0.0 : (totalRencana - shi);
     final persen = totalRencana > 0 ? ((shi / totalRencana) * 100) : 0.0;
 
@@ -503,13 +604,15 @@ class _CrashProgramScreenState extends State<CrashProgramScreen> {
       'persen': persen,
     };
   }
-// --- AKHIR BAGIAN 2 ---
     Future<void> _bukaDialogPengaturan() async {
     final unitCtrl = TextEditingController();
     final jenisCtrl = TextEditingController();
+    String modalJenis = _activeKategori;
+    String modalSatuan = _satuanAktifJenis(modalJenis);
+
     final targetCtrl = TextEditingController(
-      text: ((_targetPekerjaanHa[_activeKategori] ?? 0) > 0)
-          ? (_targetPekerjaanHa[_activeKategori] ?? 0).toString()
+      text: ((_targetPekerjaan[modalJenis] ?? 0) > 0)
+          ? (_targetPekerjaan[modalJenis] ?? 0).toString()
           : '',
     );
     final blokCtrl = TextEditingController();
@@ -517,12 +620,27 @@ class _CrashProgramScreenState extends State<CrashProgramScreen> {
     final pokokCtrl = TextEditingController();
     final planBlokCtrl = TextEditingController();
 
-    String modalJenis = _activeKategori;
-
     double parseD(String s) =>
         double.tryParse(s.replaceAll(',', '.').trim()) ?? 0;
     int parseI(String s) =>
         int.tryParse(s.replaceAll(RegExp(r'[^0-9-]'), '')) ?? 0;
+
+    void terapkanSatuanKeSemuaBlokJenis(String jenis, String satuanBaru) {
+      final norm = _normalizeSatuan(satuanBaru);
+      _satuanPekerjaan[jenis] = norm;
+      final keyBlok = _masterBlokKey(_unit, jenis);
+      final masterList = List<MasterBlokRencana>.from(
+        _masterBlokRencana[keyBlok] ?? const [],
+      );
+      _masterBlokRencana[keyBlok] =
+          masterList.map((m) => m.copyWith(satuan: norm)).toList();
+
+      for (int i = 0; i < _records.length; i++) {
+        if (_records[i].kategori == jenis) {
+          _records[i] = _records[i].copyWith(satuan: norm);
+        }
+      }
+    }
 
     await showDialog(
       context: context,
@@ -579,7 +697,7 @@ class _CrashProgramScreenState extends State<CrashProgramScreen> {
                       ],
                     ),
                     const Divider(height: 18),
-                    const Text('2. Jenis Pekerjaan & Target Rencana (Ha)',
+                    const Text('2. Jenis Pekerjaan, Satuan & Target',
                         style: TextStyle(fontWeight: FontWeight.bold)),
                     const SizedBox(height: 6),
                     Row(
@@ -604,12 +722,17 @@ class _CrashProgramScreenState extends State<CrashProgramScreen> {
                               if (!_jenisPekerjaanList.contains(j)) {
                                 _jenisPekerjaanList.add(j);
                               }
-                              _targetPekerjaanHa[j] ??= 0;
+                              _satuanPekerjaan[j] =
+                                  j.toLowerCase().contains('pruning')
+                                      ? 'Pokok'
+                                      : 'Ha';
+                              _targetPekerjaan[j] ??= 0;
                               modalJenis = j;
+                              modalSatuan = _satuanPekerjaan[j]!;
                               _activeKategori = j;
                               targetCtrl.text =
-                                  (_targetPekerjaanHa[j] ?? 0) > 0
-                                      ? (_targetPekerjaanHa[j] ?? 0).toString()
+                                  (_targetPekerjaan[j] ?? 0) > 0
+                                      ? (_targetPekerjaan[j] ?? 0).toString()
                                       : '';
                             });
                             if (mounted) setState(() {});
@@ -637,12 +760,39 @@ class _CrashProgramScreenState extends State<CrashProgramScreen> {
                         if (v == null) return;
                         setModal(() {
                           modalJenis = v;
+                          modalSatuan = _satuanAktifJenis(v);
                           _activeKategori = v;
-                          targetCtrl.text = (_targetPekerjaanHa[v] ?? 0) > 0
-                              ? (_targetPekerjaanHa[v] ?? 0).toString()
+                          targetCtrl.text = (_targetPekerjaan[v] ?? 0) > 0
+                              ? (_targetPekerjaan[v] ?? 0).toString()
                               : '';
                         });
                         if (mounted) setState(() {});
+                      },
+                    ),
+                    const SizedBox(height: 8),
+                    DropdownButtonFormField<String>(
+                      value: modalSatuan,
+                      isExpanded: true,
+                      decoration: const InputDecoration(
+                        labelText: 'Satuan Plan & Realisasi (Ha / Pokok)',
+                        isDense: true,
+                        border: OutlineInputBorder(),
+                      ),
+                      items: const [
+                        DropdownMenuItem(
+                            value: 'Ha', child: Text('Hektare (Ha)')),
+                        DropdownMenuItem(
+                            value: 'Pokok', child: Text('Pokok (Pkk)')),
+                      ],
+                      onChanged: (val) async {
+                        if (val == null) return;
+                        setModal(() {
+                          modalSatuan = _normalizeSatuan(val);
+                          terapkanSatuanKeSemuaBlokJenis(
+                              modalJenis, modalSatuan);
+                        });
+                        if (mounted) setState(() {});
+                        await _saveData(showSnack: true);
                       },
                     ),
                     const SizedBox(height: 8),
@@ -655,7 +805,7 @@ class _CrashProgramScreenState extends State<CrashProgramScreen> {
                                 const TextInputType.numberWithOptions(
                                     decimal: true),
                             decoration: InputDecoration(
-                              labelText: 'Target $modalJenis (Ha)',
+                              labelText: 'Target $modalJenis ($modalSatuan)',
                               isDense: true,
                               border: const OutlineInputBorder(),
                             ),
@@ -665,7 +815,7 @@ class _CrashProgramScreenState extends State<CrashProgramScreen> {
                         ElevatedButton(
                           onPressed: () async {
                             final t = parseD(targetCtrl.text);
-                            setModal(() => _targetPekerjaanHa[modalJenis] = t);
+                            setModal(() => _targetPekerjaan[modalJenis] = t);
                             if (mounted) setState(() {});
                             await _saveData(showSnack: true);
                           },
@@ -723,10 +873,10 @@ class _CrashProgramScreenState extends State<CrashProgramScreen> {
                             controller: planBlokCtrl,
                             keyboardType: const TextInputType.numberWithOptions(
                                 decimal: true),
-                            decoration: const InputDecoration(
-                              labelText: 'Plan / Rencana Blok (Ha)',
+                            decoration: InputDecoration(
+                              labelText: 'Plan Blok ($modalSatuan)',
                               isDense: true,
-                              border: OutlineInputBorder(),
+                              border: const OutlineInputBorder(),
                             ),
                           ),
                         ),
@@ -740,6 +890,7 @@ class _CrashProgramScreenState extends State<CrashProgramScreen> {
                               ha: parseD(haCtrl.text),
                               pokok: parseI(pokokCtrl.text),
                               plan: parseD(planBlokCtrl.text),
+                              satuan: modalSatuan,
                             );
                             final current = List<MasterBlokRencana>.from(
                               _masterBlokRencana[keyBlok] ?? const [],
@@ -777,7 +928,7 @@ class _CrashProgramScreenState extends State<CrashProgramScreen> {
                               fontWeight: FontWeight.bold, fontSize: 12),
                         ),
                         subtitle: Text(
-                          'Plan: ${_fmtHa(b.plan)} Ha',
+                          'Plan: ${_fmtAngka(b.plan, b.satuan)} ${b.satuan}',
                           style: const TextStyle(fontSize: 11),
                         ),
                         trailing: IconButton(
@@ -808,14 +959,178 @@ class _CrashProgramScreenState extends State<CrashProgramScreen> {
         },
       ),
     );
+    }
+    Future<void> _dialogKelolaKolom() async {
+    final namaCtrl = TextEditingController();
+    bool isNumericBaru = true;
+
+    await showDialog(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (innerCtx, setModal) => AlertDialog(
+          title: const Text(
+            'Pengelola Kolom Tambahan',
+            style: TextStyle(fontSize: 15, fontWeight: FontWeight.w900),
+          ),
+          content: SizedBox(
+            width: double.maxFinite,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'Atur kolom tambahan untuk rincian blok, export Excel & laporan:',
+                    style: TextStyle(fontSize: 12, color: Colors.black54),
+                  ),
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: namaCtrl,
+                    textCapitalization: TextCapitalization.words,
+                    decoration: const InputDecoration(
+                      labelText: 'Nama Kolom (Contoh: HK / Rotasi / Keterangan)',
+                      isDense: true,
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      const Text('Tipe Angka (Numeric)',
+                          style: TextStyle(fontSize: 12)),
+                      Switch(
+                        value: isNumericBaru,
+                        activeColor: const Color(0xFF065F46),
+                        onChanged: (v) => setModal(() => isNumericBaru = v),
+                      ),
+                    ],
+                  ),
+                  SizedBox(
+                    width: double.infinity,
+                    child: ElevatedButton.icon(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(0xFF065F46),
+                        foregroundColor: Colors.white,
+                      ),
+                      onPressed: () async {
+                        final label = namaCtrl.text.trim();
+                        if (label.isEmpty) return;
+                        final slug = label
+                            .toLowerCase()
+                            .replaceAll(RegExp(r'[^a-z0-9]+'), '_')
+                            .replaceAll(RegExp(r'^_|_$'), '');
+                        final key = slug.isEmpty
+                            ? 'kol_${DateTime.now().millisecondsSinceEpoch}'
+                            : '${slug}_${_kolomTambahan.length + 1}';
+
+                        setModal(() {
+                          _kolomTambahan.add(
+                            CrashKolomDef(
+                              key: key,
+                              label: label,
+                              isNumeric: isNumericBaru,
+                              enabled: true,
+                            ),
+                          );
+                        });
+                        if (mounted) setState(() {});
+                        namaCtrl.clear();
+                        await _saveData(showSnack: true);
+                      },
+                      icon: const Icon(Icons.add, size: 18),
+                      label: const Text('Tambah Kolom'),
+                    ),
+                  ),
+                  const Divider(height: 18),
+                  if (_kolomTambahan.isEmpty)
+                    const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 8),
+                      child: Text(
+                        'Belum ada kolom tambahan.',
+                        style: TextStyle(fontSize: 12, color: Colors.black54),
+                      ),
+                    )
+                  else
+                    ..._kolomTambahan.asMap().entries.map((entry) {
+                      final idx = entry.key;
+                      final col = entry.value;
+                      return ListTile(
+                        dense: true,
+                        contentPadding: EdgeInsets.zero,
+                        leading: Switch(
+                          value: col.enabled,
+                          activeColor: const Color(0xFF065F46),
+                          onChanged: (val) async {
+                            setModal(() {
+                              _kolomTambahan[idx] = col.copyWith(enabled: val);
+                            });
+                            if (mounted) setState(() {});
+                            await _saveData();
+                          },
+                        ),
+                        title: Text(
+                          col.label,
+                          style: const TextStyle(
+                              fontWeight: FontWeight.bold, fontSize: 12.5),
+                        ),
+                        subtitle: Text(
+                          col.isNumeric ? 'Tipe: Angka' : 'Tipe: Teks',
+                          style: const TextStyle(fontSize: 11),
+                        ),
+                        trailing: IconButton(
+                          icon: const Icon(Icons.delete_outline,
+                              color: Colors.red, size: 20),
+                          onPressed: () async {
+                            setModal(() => _kolomTambahan.removeAt(idx));
+                            if (mounted) setState(() {});
+                            await _saveData();
+                          },
+                        ),
+                      );
+                    }),
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            ElevatedButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Tutup'),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   Future<void> _dialogUpdateHiBlok(CrashBlokRecord record) async {
-    final hiCtrl = TextEditingController(text: record.hi.toString());
-    final shiCtrl = TextEditingController(text: record.shi.toString());
-    final planCtrl = TextEditingController(text: record.plan.toString());
+    String satuanDipilih = _normalizeSatuan(record.satuan.isNotEmpty
+        ? record.satuan
+        : _satuanAktifJenis(record.kategori));
+
+    final hiCtrl = TextEditingController(
+      text: satuanDipilih == 'Pokok'
+          ? record.hi.round().toString()
+          : record.hi.toString(),
+    );
+    final shiCtrl = TextEditingController(
+      text: satuanDipilih == 'Pokok'
+          ? record.shi.round().toString()
+          : record.shi.toString(),
+    );
+    final planCtrl = TextEditingController(
+      text: satuanDipilih == 'Pokok'
+          ? record.plan.round().toString()
+          : record.plan.toString(),
+    );
     final haCtrl = TextEditingController(text: record.ha.toString());
     final pokokCtrl = TextEditingController(text: record.pokok.toString());
+
+    final extraCtrls = <String, TextEditingController>{
+      for (final col in _kolomTambahan.where((c) => c.enabled))
+        col.key: TextEditingController(text: record.extraValues[col.key] ?? ''),
+    };
 
     double parseD(String s) =>
         double.tryParse(s.replaceAll(',', '.').trim()) ?? 0;
@@ -824,101 +1139,146 @@ class _CrashProgramScreenState extends State<CrashProgramScreen> {
 
     final saved = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(
-          'Update Realisasi HI — Blok ${record.blok}',
-          style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w900),
-        ),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(
-                controller: hiCtrl,
-                autofocus: true,
-                keyboardType:
-                    const TextInputType.numberWithOptions(decimal: true),
-                decoration: const InputDecoration(
-                  labelText: 'Realisasi HI (Ha)',
-                  isDense: true,
-                  border: OutlineInputBorder(),
+      builder: (ctx) => StatefulBuilder(
+        builder: (innerCtx, setModal) => AlertDialog(
+          title: Text(
+            'Update Realisasi — Blok ${record.blok}',
+            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w900),
+          ),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                DropdownButtonFormField<String>(
+                  value: satuanDipilih,
+                  isExpanded: true,
+                  decoration: const InputDecoration(
+                    labelText: 'Satuan Plan & Realisasi',
+                    isDense: true,
+                    border: OutlineInputBorder(),
+                  ),
+                  items: const [
+                    DropdownMenuItem(value: 'Ha', child: Text('Hektare (Ha)')),
+                    DropdownMenuItem(
+                        value: 'Pokok', child: Text('Pokok (Pkk)')),
+                  ],
+                  onChanged: (val) {
+                    if (val == null) return;
+                    setModal(() => satuanDipilih = _normalizeSatuan(val));
+                  },
                 ),
-              ),
-              const SizedBox(height: 8),
-              TextField(
-                controller: shiCtrl,
-                keyboardType:
-                    const TextInputType.numberWithOptions(decimal: true),
-                decoration: const InputDecoration(
-                  labelText: 'Realisasi SHI (Ha)',
-                  isDense: true,
-                  border: OutlineInputBorder(),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: hiCtrl,
+                  autofocus: true,
+                  keyboardType:
+                      const TextInputType.numberWithOptions(decimal: true),
+                  decoration: InputDecoration(
+                    labelText: 'Realisasi HI ($satuanDipilih)',
+                    isDense: true,
+                    border: const OutlineInputBorder(),
+                  ),
                 ),
-              ),
-              const SizedBox(height: 8),
-              TextField(
-                controller: planCtrl,
-                keyboardType:
-                    const TextInputType.numberWithOptions(decimal: true),
-                decoration: const InputDecoration(
-                  labelText: 'Plan / Rencana Blok (Ha)',
-                  isDense: true,
-                  border: OutlineInputBorder(),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: shiCtrl,
+                  keyboardType:
+                      const TextInputType.numberWithOptions(decimal: true),
+                  decoration: InputDecoration(
+                    labelText: 'Realisasi SHI ($satuanDipilih)',
+                    isDense: true,
+                    border: const OutlineInputBorder(),
+                  ),
                 ),
-              ),
-              const SizedBox(height: 8),
-              Row(
-                children: [
-                  Expanded(
-                    child: TextField(
-                      controller: haCtrl,
-                      keyboardType:
-                          const TextInputType.numberWithOptions(decimal: true),
-                      decoration: const InputDecoration(
-                        labelText: 'Luas (Ha)',
-                        isDense: true,
-                        border: OutlineInputBorder(),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: planCtrl,
+                  keyboardType:
+                      const TextInputType.numberWithOptions(decimal: true),
+                  decoration: InputDecoration(
+                    labelText: 'Plan / Rencana Blok ($satuanDipilih)',
+                    isDense: true,
+                    border: const OutlineInputBorder(),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: haCtrl,
+                        keyboardType: const TextInputType.numberWithOptions(
+                            decimal: true),
+                        decoration: const InputDecoration(
+                          labelText: 'Luas (Ha)',
+                          isDense: true,
+                          border: OutlineInputBorder(),
+                        ),
                       ),
                     ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: TextField(
-                      controller: pokokCtrl,
-                      keyboardType: TextInputType.number,
-                      decoration: const InputDecoration(
-                        labelText: 'Pokok',
-                        isDense: true,
-                        border: OutlineInputBorder(),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: TextField(
+                        controller: pokokCtrl,
+                        keyboardType: TextInputType.number,
+                        decoration: const InputDecoration(
+                          labelText: 'Pokok',
+                          isDense: true,
+                          border: OutlineInputBorder(),
+                        ),
                       ),
                     ),
-                  ),
-                ],
-              ),
-            ],
+                  ],
+                ),
+                ...extraCtrls.entries.map((e) {
+                  final colDef = _kolomTambahan
+                      .firstWhere((c) => c.key == e.key, orElse: () {
+                    return CrashKolomDef(key: e.key, label: e.key);
+                  });
+                  return Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: TextField(
+                      controller: e.value,
+                      keyboardType: colDef.isNumeric
+                          ? const TextInputType.numberWithOptions(decimal: true)
+                          : TextInputType.text,
+                      decoration: InputDecoration(
+                        labelText: colDef.label,
+                        isDense: true,
+                        border: const OutlineInputBorder(),
+                      ),
+                    ),
+                  );
+                }),
+              ],
+            ),
           ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Batal'),
+            ),
+            ElevatedButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Simpan'),
+            ),
+          ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Batal'),
-          ),
-          ElevatedButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Simpan'),
-          ),
-        ],
       ),
     );
 
     if (saved == true) {
       final newHi = parseD(hiCtrl.text);
       final inputShi = parseD(shiCtrl.text);
-      // Jika user mengubah HI namun tidak mengubah SHI secara manual, tambahkan selisih HI ke SHI
       final deltaHi = newHi - record.hi;
       final newShi = (inputShi != record.shi)
           ? inputShi
           : ((record.shi + deltaHi) < 0 ? 0.0 : (record.shi + deltaHi));
+
+      final nextExtra = <String, String>{...record.extraValues};
+      extraCtrls.forEach((k, ctrl) {
+        nextExtra[k] = ctrl.text.trim();
+      });
 
       final updated = record.copyWith(
         hi: newHi,
@@ -926,9 +1286,13 @@ class _CrashProgramScreenState extends State<CrashProgramScreen> {
         plan: parseD(planCtrl.text),
         ha: parseD(haCtrl.text),
         pokok: parseI(pokokCtrl.text),
+        satuan: satuanDipilih,
+        diinputHariIni: true,
+        extraValues: nextExtra,
       );
 
       setState(() {
+        _satuanPekerjaan[record.kategori] = satuanDipilih;
         final idx = _records.indexWhere((r) => r.id == record.id);
         if (idx >= 0) {
           _records[idx] = updated;
@@ -939,9 +1303,9 @@ class _CrashProgramScreenState extends State<CrashProgramScreen> {
       await _saveData(showSnack: true);
     }
   }
-// --- AKHIR BAGIAN 3 ---
     String _susunLaporanWaElegan() {
     final tglStr = DateFormat('EEEE, dd MMM yyyy', 'id_ID').format(_tanggal);
+    final aktifKolom = _kolomTambahan.where((c) => c.enabled).toList();
     final buf = StringBuffer()
       ..writeln('🌿 *CRASH PROGRAM — KENCANA OPS DAILY*')
       ..writeln('━━━━━━━━━━━━━━━━━━━━━━')
@@ -950,21 +1314,23 @@ class _CrashProgramScreenState extends State<CrashProgramScreen> {
       ..writeln('━━━━━━━━━━━━━━━━━━━━━━');
 
     for (final jenis in _jenisPekerjaanList) {
+      final satuan = _satuanAktifJenis(jenis);
       final blokMap = _rekapPerBlok(jenis);
       final ring = _ringkasanJenisPekerjaan(jenis);
       final targetTxt = (ring['target'] ?? 0) > 0
-          ? ' | Target: *${_fmtHa(ring['target']!)} Ha*'
+          ? ' | Target: *${_fmtAngka(ring['target']!, satuan)} $satuan*'
           : '';
 
       buf
         ..writeln()
-        ..writeln('📌 *${jenis.toUpperCase()} (SATUAN: HA)*')
         ..writeln(
-            '• Plan/Rencana : *${_fmtHa(ring['rencana']!)} Ha*$targetTxt')
+            '📌 *${jenis.toUpperCase()} (SATUAN: ${satuan.toUpperCase()})*')
         ..writeln(
-            '• Realisasi HI : *${_fmtHa(ring['hi']!)} Ha*  |  SHI: *${_fmtHa(ring['shi']!)} Ha*')
+            '• Plan/Rencana : *${_fmtAngka(ring['rencana']!, satuan)} $satuan*$targetTxt')
         ..writeln(
-            '• Sisa Rencana : *${_fmtHa(ring['sisa']!)} Ha*  |  Realisasi: *${_fmtPct(ring['persen']!)}*')
+            '• Realisasi HI : *${_fmtAngka(ring['hi']!, satuan)} $satuan*  |  SHI: *${_fmtAngka(ring['shi']!, satuan)} $satuan*')
+        ..writeln(
+            '• Sisa Plan    : *${_fmtAngka(ring['sisa']!, satuan)} $satuan*  |  Realisasi: *${_fmtPct(ring['persen']!)}*')
         ..writeln(
             '• Luas & Pokok : *${_fmtHa(ring['ha']!)} Ha* | *${_fmtInt(ring['pokok']!)} Pokok* (${blokMap.length} Blok)');
 
@@ -973,8 +1339,10 @@ class _CrashProgramScreenState extends State<CrashProgramScreen> {
       } else {
         int no = 1;
         blokMap.forEach((kodeBlok, b) {
+          final satB =
+              _normalizeSatuan(b.satuan.isNotEmpty ? b.satuan : satuan);
           final extraParts = <String>[];
-          for (final col in _kolomTambahan) {
+          for (final col in aktifKolom) {
             final val = (b.extraValues[col.key] ?? '').trim();
             if (val.isNotEmpty) {
               extraParts.add('${col.label}: $val');
@@ -984,7 +1352,7 @@ class _CrashProgramScreenState extends State<CrashProgramScreen> {
               extraParts.isNotEmpty ? ' | ${extraParts.join(' • ')}' : '';
 
           buf.writeln(
-            '  ${no++}. *Blok $kodeBlok* — HI: *${_fmtHa(b.hi)} Ha* | SHI: *${_fmtHa(b.shi)} Ha* / Plan ${_fmtHa(b.plan)} Ha | Sisa *${_fmtHa(b.sisaHa)} Ha* (*${_fmtPct(b.persenRealisasi)}*) • ${_fmtHa(b.ha)} Ha / ${_fmtInt(b.pokok)} Pkk$extraSuffix',
+            '  ${no++}. *Blok $kodeBlok* — HI: *${_fmtAngka(b.hi, satB)} $satB* | SHI: *${_fmtAngka(b.shi, satB)} $satB* / Plan ${_fmtAngka(b.plan, satB)} $satB | Sisa *${_fmtAngka(b.sisaPlan, satB)} $satB* (*${_fmtPct(b.persenRealisasi)}*) • ${_fmtHa(b.ha)} Ha / ${_fmtInt(b.pokok)} Pkk$extraSuffix',
           );
         });
       }
@@ -1011,6 +1379,7 @@ class _CrashProgramScreenState extends State<CrashProgramScreen> {
       final excel = xls.Excel.createExcel();
       final tglFile = DateFormat('yyyyMMdd').format(_tanggal);
       final tglLabel = DateFormat('dd-MM-yyyy').format(_tanggal);
+      final aktifKolom = _kolomTambahan.where((c) => c.enabled).toList();
 
       final rekapSheet = excel['Rekap Jenis Pekerjaan'];
       excel.setDefaultSheet('Rekap Jenis Pekerjaan');
@@ -1026,68 +1395,81 @@ class _CrashProgramScreenState extends State<CrashProgramScreen> {
         xls.TextCellValue('Jenis Pekerjaan'),
         xls.TextCellValue('Satuan'),
         xls.TextCellValue('Jumlah Blok'),
-        xls.TextCellValue('Luas Ha'),
+        xls.TextCellValue('Luas (Ha)'),
         xls.TextCellValue('Jumlah Pokok'),
-        xls.TextCellValue('Plan / Rencana (Ha)'),
-        xls.TextCellValue('Realisasi HI (Ha)'),
-        xls.TextCellValue('Realisasi SHI (Ha)'),
-        xls.TextCellValue('Sisa Rencana (Ha)'),
+        xls.TextCellValue('Plan / Target'),
+        xls.TextCellValue('Realisasi HI'),
+        xls.TextCellValue('Realisasi SHI'),
+        xls.TextCellValue('Sisa Plan'),
         xls.TextCellValue('Persentase Realisasi (%)'),
       ]);
 
+      xls.CellValue cellNilaiSatuan(double val, String satuan) {
+        if (_normalizeSatuan(satuan) == 'Pokok') {
+          return xls.IntCellValue(val.round());
+        }
+        return xls.DoubleCellValue(double.parse(val.toStringAsFixed(2)));
+      }
+
       for (final jenis in _jenisPekerjaanList) {
+        final satuan = _satuanAktifJenis(jenis);
         final ring = _ringkasanJenisPekerjaan(jenis);
         final jmlBlok = _rekapPerBlok(jenis).length;
         rekapSheet.appendRow([
           xls.TextCellValue(jenis),
-          xls.TextCellValue('Ha'),
+          xls.TextCellValue(satuan),
           xls.IntCellValue(jmlBlok),
           xls.DoubleCellValue(double.parse(ring['ha']!.toStringAsFixed(2))),
           xls.IntCellValue(ring['pokok']!.round()),
-          xls.DoubleCellValue(
-              double.parse(ring['rencana']!.toStringAsFixed(2))),
-          xls.DoubleCellValue(double.parse(ring['hi']!.toStringAsFixed(2))),
-          xls.DoubleCellValue(double.parse(ring['shi']!.toStringAsFixed(2))),
-          xls.DoubleCellValue(double.parse(ring['sisa']!.toStringAsFixed(2))),
+          cellNilaiSatuan(ring['rencana']!, satuan),
+          cellNilaiSatuan(ring['hi']!, satuan),
+          cellNilaiSatuan(ring['shi']!, satuan),
+          cellNilaiSatuan(ring['sisa']!, satuan),
           xls.DoubleCellValue(
               double.parse(ring['persen']!.toStringAsFixed(1))),
         ]);
       }
 
       for (final jenis in _jenisPekerjaanList) {
+        final satuan = _satuanAktifJenis(jenis);
         final safeSheet = jenis.length > 31 ? jenis.substring(0, 31) : jenis;
         final sheet = excel[safeSheet];
         sheet.appendRow([
-          xls.TextCellValue('Rekap Per Blok - $jenis (Satuan: Ha) - $tglLabel'),
+          xls.TextCellValue(
+              'Rekap Per Blok - $jenis (Satuan: $satuan) - $tglLabel'),
         ]);
         sheet.appendRow([
           xls.TextCellValue('No'),
           xls.TextCellValue('Blok'),
-          xls.TextCellValue('Luas Ha'),
+          xls.TextCellValue('Satuan'),
+          xls.TextCellValue('Luas (Ha)'),
           xls.TextCellValue('Jumlah Pokok'),
-          xls.TextCellValue('Plan / Rencana (Ha)'),
-          xls.TextCellValue('Realisasi HI (Ha)'),
-          xls.TextCellValue('Realisasi SHI (Ha)'),
-          xls.TextCellValue('Sisa Rencana (Ha)'),
+          xls.TextCellValue('Plan Blok ($satuan)'),
+          xls.TextCellValue('Realisasi HI ($satuan)'),
+          xls.TextCellValue('Realisasi SHI ($satuan)'),
+          xls.TextCellValue('Sisa Plan ($satuan)'),
           xls.TextCellValue('Persentase Realisasi (%)'),
-          ..._kolomTambahan.map((c) => xls.TextCellValue(c.label)),
+          ...aktifKolom.map((c) => xls.TextCellValue(c.label)),
         ]);
 
         final blokMap = _rekapPerBlok(jenis);
         int no = 1;
         blokMap.forEach((kodeBlok, b) {
+          final satB =
+              _normalizeSatuan(b.satuan.isNotEmpty ? b.satuan : satuan);
           sheet.appendRow([
             xls.IntCellValue(no++),
             xls.TextCellValue(kodeBlok),
+            xls.TextCellValue(satB),
             xls.DoubleCellValue(double.parse(b.ha.toStringAsFixed(2))),
             xls.IntCellValue(b.pokok),
-            xls.DoubleCellValue(double.parse(b.plan.toStringAsFixed(2))),
-            xls.DoubleCellValue(double.parse(b.hi.toStringAsFixed(2))),
-            xls.DoubleCellValue(double.parse(b.shi.toStringAsFixed(2))),
-            xls.DoubleCellValue(double.parse(b.sisaHa.toStringAsFixed(2))),
+            cellNilaiSatuan(b.plan, satB),
+            cellNilaiSatuan(b.hi, satB),
+            cellNilaiSatuan(b.shi, satB),
+            cellNilaiSatuan(b.sisaPlan, satB),
             xls.DoubleCellValue(
                 double.parse(b.persenRealisasi.toStringAsFixed(1))),
-            ..._kolomTambahan.map((c) {
+            ...aktifKolom.map((c) {
               final rawVal = (b.extraValues[c.key] ?? '').trim();
               if (c.isNumeric) {
                 final numVal = double.tryParse(rawVal.replaceAll(',', '.'));
@@ -1117,48 +1499,216 @@ class _CrashProgramScreenState extends State<CrashProgramScreen> {
       if (mounted) setState(() => _isExporting = false);
     }
   }
-// --- AKHIR BAGIAN 4 ---
-   Future<void> _bukaPosterCrashProgram() async {
+    Future<void> _bukaPosterCrashProgram() async {
     await _saveData(showSnack: false);
     if (!mounted) return;
-    final tglStr = DateFormat('dd MMM yyyy', 'id_ID').format(_tanggal);
+    final tglStr = DateFormat('EEEE, dd MMM yyyy', 'id_ID').format(_tanggal);
+    String modePoster = 'harian'; // 'harian' atau 'global'
 
     await showModalBottomSheet(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (ctx) => Container(
-        margin: const EdgeInsets.only(top: 60),
-        padding: const EdgeInsets.all(16),
-        decoration: const BoxDecoration(
-          color: Color(0xFFF8FAFC),
-          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-        ),
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 42,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: Colors.grey.shade300,
-                  borderRadius: BorderRadius.circular(10),
-                ),
-              ),
-              const SizedBox(height: 12),
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  gradient: const LinearGradient(
-                    colors: [Color(0xFF042F2E), Color(0xFF065F46)],
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
+      builder: (ctx) => StatefulBuilder(
+        builder: (innerCtx, setSheet) {
+          final jenisHariIni = _jenisPekerjaanList.where((jenis) {
+            final ringHi = _ringkasanJenisPekerjaan(jenis,
+                hanyaDiinputHariIni: true);
+            return (ringHi['hi'] ?? 0) > 0 ||
+                _rekapPerBlok(jenis, hanyaDiinputHariIni: true).isNotEmpty;
+          }).toList();
+
+          return Container(
+            margin: const EdgeInsets.only(top: 56),
+            padding: const EdgeInsets.all(16),
+            decoration: const BoxDecoration(
+              color: Color(0xFFF8FAFC),
+              borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+            ),
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 42,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: Colors.grey.shade300,
+                      borderRadius: BorderRadius.circular(10),
+                    ),
                   ),
-                  borderRadius: BorderRadius.circular(18),
-                  border:
-                      Border.all(color: const Color(0xFFFACC15), width: 1.5),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: ChoiceChip(
+                          label: const Center(
+                            child: Text('Poster Harian',
+                                style: TextStyle(
+                                    fontSize: 12, fontWeight: FontWeight.bold)),
+                          ),
+                          selected: modePoster == 'harian',
+                          selectedColor: const Color(0xFF064E3B),
+                          labelStyle: TextStyle(
+                            color: modePoster == 'harian'
+                                ? Colors.white
+                                : const Color(0xFF064E3B),
+                          ),
+                          onSelected: (_) =>
+                              setSheet(() => modePoster = 'harian'),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: ChoiceChip(
+                          label: const Center(
+                            child: Text('Poster Global (SHI vs Plan)',
+                                style: TextStyle(
+                                    fontSize: 12, fontWeight: FontWeight.bold)),
+                          ),
+                          selected: modePoster == 'global',
+                          selectedColor: const Color(0xFF064E3B),
+                          labelStyle: TextStyle(
+                            color: modePoster == 'global'
+                                ? Colors.white
+                                : const Color(0xFF064E3B),
+                          ),
+                          onSelected: (_) =>
+                              setSheet(() => modePoster = 'global'),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                      gradient: const LinearGradient(
+                        colors: [Color(0xFF042F2E), Color(0xFF065F46)],
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                      ),
+                      borderRadius: BorderRadius.circular(18),
+                      border: Border.all(
+                          color: const Color(0xFFFACC15), width: 1.5),
+                    ),
+                    child: modePoster == 'harian'
+                        ? _buildKontenPosterHarian(tglStr, jenisHariIni)
+                        : _buildKontenPosterGlobal(tglStr),
+                  ),
+                  const SizedBox(height: 14),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton(
+                          onPressed: () => Navigator.pop(ctx),
+                          child: const Text('Tutup'),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: ElevatedButton.icon(
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: const Color(0xFF059669),
+                            foregroundColor: Colors.white,
+                          ),
+                          onPressed: () async {
+                            Navigator.pop(ctx);
+                            await _bagikanLaporanWa();
+                          },
+                          icon: const Icon(Icons.share, size: 17),
+                          label: const Text('Share WA',
+                              style: TextStyle(fontSize: 12)),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _buildKontenPosterHarian(String tglStr, List<String> jenisHariIni) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            const Text(
+              'KENCANA OPS DAILY',
+              style: TextStyle(
+                color: Color(0xFFFACC15),
+                fontSize: 11,
+                fontWeight: FontWeight.w900,
+              ),
+            ),
+            Text(
+              tglStr,
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 11,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 4),
+        const Text(
+          'REALISASI HARIAN CRASH PROGRAM',
+          style: TextStyle(
+            color: Colors.white,
+            fontSize: 15.5,
+            fontWeight: FontWeight.w900,
+          ),
+        ),
+        Text(
+          'Unit: $_unit • Hanya Realisasi Diinput Hari Ini',
+          style: const TextStyle(
+            color: Color(0xFFA7F3D0),
+            fontSize: 11.5,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        const SizedBox(height: 12),
+        if (jenisHariIni.isEmpty)
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: Colors.white.withOpacity(0.1),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: Colors.white.withOpacity(0.2)),
+            ),
+            child: const Text(
+              'Belum ada pekerjaan & realisasi yang diinput pada tanggal ini.',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: Colors.white, fontSize: 12),
+            ),
+          )
+        else
+          ...jenisHariIni.map((jenis) {
+            final satuan = _satuanAktifJenis(jenis);
+            final ring =
+                _ringkasanJenisPekerjaan(jenis, hanyaDiinputHariIni: true);
+            final blokHariIni =
+                _rekapPerBlok(jenis, hanyaDiinputHariIni: true);
+
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: Colors.white.withOpacity(0.12),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                      color: const Color(0xFFFACC15).withOpacity(0.5)),
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -1166,152 +1716,185 @@ class _CrashProgramScreenState extends State<CrashProgramScreen> {
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        const Text(
-                          'KENCANA OPS DAILY',
-                          style: TextStyle(
+                        Text(
+                          '${jenis.toUpperCase()} ($satuan)',
+                          style: const TextStyle(
                             color: Color(0xFFFACC15),
-                            fontSize: 11,
+                            fontSize: 12,
                             fontWeight: FontWeight.w900,
                           ),
                         ),
                         Text(
-                          tglStr,
+                          'Sisa: ${_fmtAngka(ring['sisa'] ?? 0, satuan)}$satuan',
                           style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 11,
-                            fontWeight: FontWeight.bold,
+                            color: Color(0xFFFEF08A),
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w800,
                           ),
                         ),
                       ],
                     ),
-                    const SizedBox(height: 4),
-                    const Text(
-                      'POSTER CRASH PROGRAM',
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 16,
-                        fontWeight: FontWeight.w900,
-                      ),
-                    ),
+                    const SizedBox(height: 5),
                     Text(
-                      'Unit: $_unit • Satuan: Ha (HI & SHI)',
+                      'HI: ${_fmtAngka(ring['hi'] ?? 0, satuan)}$satuan  •  SHI: ${_fmtAngka(ring['shi'] ?? 0, satuan)}$satuan  •  Plan: ${_fmtAngka(ring['rencana'] ?? 0, satuan)}$satuan',
                       style: const TextStyle(
-                        color: Color(0xFFA7F3D0),
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
+                        color: Colors.white,
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w700,
                       ),
                     ),
-                    const SizedBox(height: 12),
-                    ..._jenisPekerjaanList.map((jenis) {
-                      final ring = _ringkasanJenisPekerjaan(jenis);
+                    if (blokHariIni.isNotEmpty) ...[
+                      const SizedBox(height: 6),
+                      ...blokHariIni.entries.map((e) {
+                        final b = e.value;
+                        final satB = _normalizeSatuan(
+                            b.satuan.isNotEmpty ? b.satuan : satuan);
+                        return Padding(
+                          padding: const EdgeInsets.only(top: 2),
+                          child: Text(
+                            '• Blok ${e.key}: HI ${_fmtAngka(b.hi, satB)}$satB | SHI ${_fmtAngka(b.shi, satB)}$satB | Sisa ${_fmtAngka(b.sisaPlan, satB)}$satB',
+                            style: const TextStyle(
+                              color: Color(0xFFECFDF5),
+                              fontSize: 11,
+                            ),
+                          ),
+                        );
+                      }),
+                    ],
+                  ],
+                ),
+              ),
+            );
+          }),
+      ],
+    );
+  }
+
+  Widget _buildKontenPosterGlobal(String tglStr) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            const Text(
+              'KENCANA OPS DAILY',
+              style: TextStyle(
+                color: Color(0xFFFACC15),
+                fontSize: 11,
+                fontWeight: FontWeight.w900,
+              ),
+            ),
+            Text(
+              tglStr,
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 11,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 4),
+        const Text(
+          'POSTER GLOBAL SHI VS PLAN PER BLOK',
+          style: TextStyle(
+            color: Colors.white,
+            fontSize: 15,
+            fontWeight: FontWeight.w900,
+          ),
+        ),
+        Text(
+          'Unit: $_unit • Progres SHI vs Plan per Jenis Kerja & Blok',
+          style: const TextStyle(
+            color: Color(0xFFA7F3D0),
+            fontSize: 11.5,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        const SizedBox(height: 12),
+        ..._jenisPekerjaanList.map((jenis) {
+          final satuan = _satuanAktifJenis(jenis);
+          final ring = _ringkasanJenisPekerjaan(jenis);
+          final blokMap = _rekapPerBlok(jenis);
+
+          return Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: Colors.white.withOpacity(0.12),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                    color: const Color(0xFFFACC15).withOpacity(0.5)),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        '${jenis.toUpperCase()} ($satuan)',
+                        style: const TextStyle(
+                          color: Color(0xFFFACC15),
+                          fontSize: 12,
+                          fontWeight: FontWeight.w900,
+                        ),
+                      ),
+                      Text(
+                        _fmtPct(ring['persen'] ?? 0),
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w900,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    'SHI: ${_fmtAngka(ring['shi'] ?? 0, satuan)}$satuan  vs  Plan: ${_fmtAngka(ring['rencana'] ?? 0, satuan)}$satuan  (Sisa: ${_fmtAngka(ring['sisa'] ?? 0, satuan)}$satuan)',
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  if (blokMap.isNotEmpty) ...[
+                    const SizedBox(height: 6),
+                    ...blokMap.entries.map((e) {
+                      final b = e.value;
+                      final satB = _normalizeSatuan(
+                          b.satuan.isNotEmpty ? b.satuan : satuan);
                       return Padding(
-                        padding: const EdgeInsets.only(bottom: 10),
-                        child: _posterBoxKategori(
-                          judul: '${jenis.toUpperCase()} (HA)',
-                          data: ring,
+                        padding: const EdgeInsets.only(top: 2),
+                        child: Text(
+                          '• Blok ${e.key}: SHI ${_fmtAngka(b.shi, satB)} / Plan${_fmtAngka(b.plan, satB)} $satB • Sisa ${_fmtAngka(b.sisaPlan, satB)} $satB (${_fmtPct(b.persenRealisasi)})',
+                          style: const TextStyle(
+                            color: Color(0xFFA7F3D0),
+                            fontSize: 11,
+                          ),
                         ),
                       );
                     }),
                   ],
-                ),
-              ),
-              const SizedBox(height: 14),
-              Row(
-                children: [
-                  Expanded(
-                    child: OutlinedButton(
-                      onPressed: () => Navigator.pop(ctx),
-                      child: const Text('Tutup'),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: ElevatedButton.icon(
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: const Color(0xFF059669),
-                        foregroundColor: Colors.white,
-                      ),
-                      onPressed: () async {
-                        Navigator.pop(ctx);
-                        await _bagikanLaporanWa();
-                      },
-                      icon: const Icon(Icons.share, size: 17),
-                      label:
-                          const Text('Share WA', style: TextStyle(fontSize: 12)),
-                    ),
-                  ),
                 ],
               ),
-            ],
-          ),
-        ),
-      ),
+            ),
+          );
+        }),
+      ],
     );
   }
-
-  Widget _posterBoxKategori({
-    required String judul,
-    required Map<String, double> data,
-  }) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: Colors.white.withOpacity(0.12),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFFFACC15).withOpacity(0.5)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(
-                judul,
-                style: const TextStyle(
-                  color: Color(0xFFFACC15),
-                  fontSize: 12,
-                  fontWeight: FontWeight.w900,
-                ),
-              ),
-              Text(
-                _fmtPct(data['persen'] ?? 0),
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 13,
-                  fontWeight: FontWeight.w900,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 6),
-          Text(
-            'Plan: ${_fmtHa(data['rencana'] ?? 0)} Ha • HI: ${_fmtHa(data['hi'] ?? 0)} Ha • SHI: ${_fmtHa(data['shi'] ?? 0)} Ha',
-            style: const TextStyle(
-              color: Colors.white,
-              fontSize: 11.5,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-          const SizedBox(height: 2),
-          Text(
-            'Sisa: ${_fmtHa(data['sisa'] ?? 0)} Ha • Luas: ${_fmtHa(data['ha'] ?? 0)} Ha • Pokok: ${_fmtInt(data['pokok'] ?? 0)}',
-            style: const TextStyle(
-              color: Color(0xFFA7F3D0),
-              fontSize: 11,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-// --- AKHIR BAGIAN 5 ---
     @override
   Widget build(BuildContext context) {
     final tglLabel = DateFormat('dd MMM yyyy', 'id_ID').format(_tanggal);
     final blokMap = _rekapPerBlok(_activeKategori);
     final ring = _ringkasanJenisPekerjaan(_activeKategori);
+    final satuanAktif = _satuanAktifJenis(_activeKategori);
+    final aktifKolom = _kolomTambahan.where((c) => c.enabled).toList();
 
     final unitItems = <String>{..._unitList, _unit}.toList();
 
@@ -1328,27 +1911,20 @@ class _CrashProgramScreenState extends State<CrashProgramScreen> {
               style: TextStyle(fontSize: 15, fontWeight: FontWeight.w900),
             ),
             Text(
-              'Rencana & Realisasi HI/SHI (Satuan: Ha)',
+              'Rencana & Realisasi HI/SHI (Ha & Pokok)',
               style: TextStyle(fontSize: 10.5, color: Color(0xFFA7F3D0)),
             ),
           ],
         ),
         actions: [
           IconButton(
-            tooltip: 'Pengaturan (Pekerjaan, Unit, Blok & Target)',
+            tooltip: 'Pengaturan (Pekerjaan, Satuan, Unit, Blok & Target)',
             onPressed: _bukaDialogPengaturan,
             icon: const Icon(Icons.settings),
           ),
           IconButton(
             tooltip: 'Kelola Kolom',
-                                onPressed: () {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text('Fitur kelola kolom segera hadir'),
-                        ),
-                      );
-                    },
-            
+            onPressed: _dialogKelolaKolom,
             icon: const Icon(Icons.view_column_outlined),
           ),
           IconButton(
@@ -1437,10 +2013,11 @@ class _CrashProgramScreenState extends State<CrashProgramScreen> {
                           child: Row(
                             children: _jenisPekerjaanList.map((jenis) {
                               final aktif = _activeKategori == jenis;
+                              final satJ = _satuanAktifJenis(jenis);
                               return Padding(
                                 padding: const EdgeInsets.only(right: 8),
                                 child: ChoiceChip(
-                                  label: Text(jenis),
+                                  label: Text('$jenis ($satJ)'),
                                   selected: aktif,
                                   selectedColor: const Color(0xFF065F46),
                                   labelStyle: TextStyle(
@@ -1475,7 +2052,7 @@ class _CrashProgramScreenState extends State<CrashProgramScreen> {
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
                           Text(
-                            '$_activeKategori (Ha)',
+                            '$_activeKategori ($satuanAktif)',
                             style: const TextStyle(
                               color: Color(0xFFFACC15),
                               fontSize: 13,
@@ -1494,7 +2071,7 @@ class _CrashProgramScreenState extends State<CrashProgramScreen> {
                       ),
                       const SizedBox(height: 6),
                       Text(
-                        'Plan: ${_fmtHa(ring['rencana'] ?? 0)} Ha | HI: ${_fmtHa(ring['hi'] ?? 0)} Ha | SHI: ${_fmtHa(ring['shi'] ?? 0)} Ha | Sisa: ${_fmtHa(ring['sisa'] ?? 0)} Ha',
+                        'Plan: ${_fmtAngka(ring['rencana'] ?? 0, satuanAktif)} $satuanAktif | HI: ${_fmtAngka(ring['hi'] ?? 0, satuanAktif)} $satuanAktif | SHI: ${_fmtAngka(ring['shi'] ?? 0, satuanAktif)} $satuanAktif | Sisa: ${_fmtAngka(ring['sisa'] ?? 0, satuanAktif)} $satuanAktif',
                         style: const TextStyle(
                           color: Colors.white,
                           fontSize: 11.5,
@@ -1531,7 +2108,7 @@ class _CrashProgramScreenState extends State<CrashProgramScreen> {
                       border: Border.all(color: const Color(0xFFE2E8F0)),
                     ),
                     child: const Text(
-                      'Belum ada blok rencana. Buka Pengaturan untuk menambah jenis pekerjaan, unit, blok, dan target/plan.',
+                      'Belum ada blok rencana. Buka Pengaturan untuk menambah jenis pekerjaan, satuan (Ha/Pokok), unit, blok, dan target/plan.',
                       textAlign: TextAlign.center,
                       style: TextStyle(color: Colors.black54, fontSize: 12.5),
                     ),
@@ -1539,6 +2116,8 @@ class _CrashProgramScreenState extends State<CrashProgramScreen> {
                 else
                   ...blokMap.entries.map((entry) {
                     final b = entry.value;
+                    final satB = _normalizeSatuan(
+                        b.satuan.isNotEmpty ? b.satuan : satuanAktif);
                     final rawItems = _records
                         .where((r) =>
                             r.kategori == _activeKategori &&
@@ -1559,7 +2138,7 @@ class _CrashProgramScreenState extends State<CrashProgramScreen> {
                               mainAxisAlignment: MainAxisAlignment.spaceBetween,
                               children: [
                                 Text(
-                                  'Blok ${entry.key} • ${_fmtPct(b.persenRealisasi)}',
+                                  'Blok ${entry.key} • ${_fmtPct(b.persenRealisasi)} ($satB)',
                                   style: const TextStyle(
                                     fontSize: 13.5,
                                     fontWeight: FontWeight.w900,
@@ -1583,20 +2162,20 @@ class _CrashProgramScreenState extends State<CrashProgramScreen> {
                               ],
                             ),
                             Text(
-                              'Luas: ${_fmtHa(b.ha)} Ha | Pokok: ${_fmtInt(b.pokok)} | Plan: ${_fmtHa(b.plan)} Ha',
+                              'Luas: ${_fmtHa(b.ha)} Ha | Pokok: ${_fmtInt(b.pokok)} | Plan: ${_fmtAngka(b.plan, satB)} $satB',
                               style: const TextStyle(
                                   fontSize: 12, color: Colors.black87),
                             ),
                             const SizedBox(height: 2),
                             Text(
-                              'HI: ${_fmtHa(b.hi)} Ha | SHI: ${_fmtHa(b.shi)} Ha | Sisa Rencana: ${_fmtHa(b.sisaHa)} Ha',
+                              'HI: ${_fmtAngka(b.hi, satB)} $satB | SHI: ${_fmtAngka(b.shi, satB)} $satB | Sisa Plan: ${_fmtAngka(b.sisaPlan, satB)} $satB',
                               style: const TextStyle(
                                 fontSize: 12,
                                 fontWeight: FontWeight.w700,
                                 color: Color(0xFF065F46),
                               ),
                             ),
-                            ..._kolomTambahan.map((col) {
+                            ...aktifKolom.map((col) {
                               final v = (b.extraValues[col.key] ?? '').trim();
                               if (v.isEmpty) return const SizedBox.shrink();
                               return Text(
@@ -1621,7 +2200,7 @@ class _CrashProgramScreenState extends State<CrashProgramScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         const Text(
-                          'REKAP TOTAL BERDASARKAN JENIS PEKERJAAN (HA)',
+                          'REKAP TOTAL BERDASARKAN JENIS PEKERJAAN',
                           style: TextStyle(
                             fontSize: 11.5,
                             fontWeight: FontWeight.w900,
@@ -1631,6 +2210,7 @@ class _CrashProgramScreenState extends State<CrashProgramScreen> {
                         const Divider(height: 14),
                         ..._jenisPekerjaanList.map((jenis) {
                           final d = _ringkasanJenisPekerjaan(jenis);
+                          final satJ = _satuanAktifJenis(jenis);
                           return Padding(
                             padding: const EdgeInsets.only(bottom: 8),
                             child: Column(
@@ -1641,7 +2221,7 @@ class _CrashProgramScreenState extends State<CrashProgramScreen> {
                                       MainAxisAlignment.spaceBetween,
                                   children: [
                                     Text(
-                                      jenis,
+                                      '$jenis ($satJ)',
                                       style: const TextStyle(
                                         fontSize: 12.5,
                                         fontWeight: FontWeight.w900,
@@ -1658,7 +2238,7 @@ class _CrashProgramScreenState extends State<CrashProgramScreen> {
                                   ],
                                 ),
                                 Text(
-                                  'Plan: ${_fmtHa(d['rencana'] ?? 0)} Ha | HI: ${_fmtHa(d['hi'] ?? 0)} Ha | SHI: ${_fmtHa(d['shi'] ?? 0)} Ha | Sisa: ${_fmtHa(d['sisa'] ?? 0)} Ha',
+                                  'Plan: ${_fmtAngka(d['rencana'] ?? 0, satJ)} $satJ | HI: ${_fmtAngka(d['hi'] ?? 0, satJ)} $satJ | SHI: ${_fmtAngka(d['shi'] ?? 0, satJ)} $satJ | Sisa: ${_fmtAngka(d['sisa'] ?? 0, satJ)} $satJ',
                                   style: const TextStyle(
                                     fontSize: 11.5,
                                     fontWeight: FontWeight.w700,
@@ -1727,7 +2307,7 @@ class _CrashProgramScreenState extends State<CrashProgramScreen> {
                       ),
                     ),
                     const SizedBox(width: 8),
-                    Expanded(
+                     Expanded(
                       child: ElevatedButton.icon(
                         style: ElevatedButton.styleFrom(
                           backgroundColor: const Color(0xFF059669),
@@ -1751,5 +2331,3 @@ class _CrashProgramScreenState extends State<CrashProgramScreen> {
             ),
     );
   }
-}
-// --- AKHIR BAGIAN 6 ---
