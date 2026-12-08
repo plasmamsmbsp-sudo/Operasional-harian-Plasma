@@ -289,7 +289,54 @@ class _CrashProgramScreenState extends State<CrashProgramScreen> {
     }
     return jenis.toLowerCase().contains('pruning') ? 'Pokok' : 'Ha';
   }
-    Future<String?> _readRawStorage(SharedPreferences prefs) async {
+   double _ambilShiKemarin(
+    String jenis,
+    String kodeBlok,
+    Map<dynamic, dynamic>? byDateMap,
+  ) {
+    if (byDateMap == null) return 0;
+    final targetBlok = kodeBlok.trim().toUpperCase();
+    final tanggalKeys = byDateMap.keys
+        .map((k) => k.toString())
+        .where((k) => k.compareTo(_tglKey()) < 0)
+        .toList()
+      ..sort((a, b) => b.compareTo(a));
+
+    for (final tKey in tanggalKeys) {
+      final dayRaw = byDateMap[tKey];
+      if (dayRaw is! Map) continue;
+      final recs = dayRaw['records'];
+      if (recs is! List) continue;
+
+      double totalShiBlok = 0;
+      bool ditemukan = false;
+      for (final item in recs) {
+        if (item is! Map) continue;
+        final rec = CrashBlokRecord.fromJson(Map<String, dynamic>.from(item));
+        if (rec.kategori == jenis &&
+            rec.blok.trim().toUpperCase() == targetBlok) {
+          ditemukan = true;
+          final shiEfektif = rec.shi >= rec.hi ? rec.shi : rec.hi;
+          if (shiEfektif > totalShiBlok) {
+            totalShiBlok = shiEfektif;
+          }
+        }
+      }
+      if (ditemukan) return totalShiBlok;
+    }
+    return 0;
+  }
+
+  void _sinkronkanShiDenganKemarin(Map<dynamic, dynamic>? byDateMap) {
+    for (int i = 0; i < _records.length; i++) {
+      final r = _records[i];
+      final shiLalu = _ambilShiKemarin(r.kategori, r.blok, byDateMap);
+      final shiBaru = (shiLalu + r.hi) < 0 ? 0.0 : (shiLalu + r.hi);
+      _records[i] = r.copyWith(shi: shiBaru);
+    }
+  }
+
+  Future<String?> _readRawStorage(SharedPreferences prefs) async {
     final primary = prefs.getString(_storageKey);
     if (primary != null && primary.isNotEmpty) return primary;
     for (final k in _legacyKeys) {
@@ -306,6 +353,7 @@ class _CrashProgramScreenState extends State<CrashProgramScreen> {
       final raw = await _readRawStorage(prefs);
       _records = [];
       _catatanController.text = '';
+      Map<dynamic, dynamic>? byDateMap;
 
       if (raw != null && raw.isNotEmpty) {
         final map = jsonDecode(raw) as Map<String, dynamic>;
@@ -380,21 +428,25 @@ class _CrashProgramScreenState extends State<CrashProgramScreen> {
               .toList();
         }
 
-        final byDate = map['byDate'];
-        if (byDate is Map && byDate[_tglKey()] is Map) {
-          final dayMap = Map<String, dynamic>.from(byDate[_tglKey()] as Map);
-          _catatanController.text = (dayMap['catatan'] ?? '').toString();
-          if (dayMap['records'] is List) {
-            _records = (dayMap['records'] as List)
-                .whereType()
-                .map((e) =>
-                    CrashBlokRecord.fromJson(Map<String, dynamic>.from(e)))
-                .toList();
+        if (map['byDate'] is Map) {
+          byDateMap = map['byDate'] as Map;
+          if (byDateMap[_tglKey()] is Map) {
+            final dayMap =
+                Map<String, dynamic>.from(byDateMap[_tglKey()] as Map);
+            _catatanController.text = (dayMap['catatan'] ?? '').toString();
+            if (dayMap['records'] is List) {
+              _records = (dayMap['records'] as List)
+                  .whereType()
+                  .map((e) =>
+                      CrashBlokRecord.fromJson(Map<String, dynamic>.from(e)))
+                  .toList();
+            }
           }
         }
       }
 
       _sinkronMasterKeRecordsHariIni();
+      _sinkronkanShiDenganKemarin(byDateMap);
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
@@ -481,8 +533,7 @@ class _CrashProgramScreenState extends State<CrashProgramScreen> {
       );
     }
   }
-  
-  Future<void> _syncCloud() async {
+    Future<void> _syncCloud() async {
     await _saveData(showSnack: false);
     if (!mounted) return;
     setState(() => _isSyncing = true);
@@ -961,7 +1012,7 @@ class _CrashProgramScreenState extends State<CrashProgramScreen> {
       ),
     );
     }
-    Future<void> _dialogKelolaKolom() async {
+   Future<void> _dialogKelolaKolom() async {
     final namaCtrl = TextEditingController();
     bool isNumericBaru = true;
 
@@ -1269,12 +1320,21 @@ class _CrashProgramScreenState extends State<CrashProgramScreen> {
     );
 
     if (saved == true) {
+      final prefs = await SharedPreferences.getInstance();
+      Map<dynamic, dynamic>? byDateMap;
+      final rawPrefs = prefs.getString(_storageKey);
+      if (rawPrefs != null && rawPrefs.isNotEmpty) {
+        final decoded = jsonDecode(rawPrefs);
+        if (decoded is Map && decoded['byDate'] is Map) {
+          byDateMap = decoded['byDate'] as Map;
+        }
+      }
+
       final newHi = parseD(hiCtrl.text);
+      final shiLalu = _ambilShiKemarin(record.kategori, record.blok, byDateMap);
+      final shiDariHi = (shiLalu + newHi) < 0 ? 0.0 : (shiLalu + newHi);
       final inputShi = parseD(shiCtrl.text);
-      final deltaHi = newHi - record.hi;
-      final newShi = (inputShi != record.shi)
-          ? inputShi
-          : ((record.shi + deltaHi) < 0 ? 0.0 : (record.shi + deltaHi));
+      final newShi = (inputShi != record.shi) ? inputShi : shiDariHi;
 
       final nextExtra = <String, String>{...record.extraValues};
       extraCtrls.forEach((k, ctrl) {
@@ -1304,7 +1364,7 @@ class _CrashProgramScreenState extends State<CrashProgramScreen> {
       await _saveData(showSnack: true);
     }
   }
-    String _susunLaporanWaElegan() {
+  String _susunLaporanWaElegan() {
     final tglStr = DateFormat('EEEE, dd MMM yyyy', 'id_ID').format(_tanggal);
     final aktifKolom = _kolomTambahan.where((c) => c.enabled).toList();
     final buf = StringBuffer()
@@ -1634,7 +1694,114 @@ class _CrashProgramScreenState extends State<CrashProgramScreen> {
     );
   }
 
-  Widget _buildKontenPosterHarian(String tglStr, List<String> jenisHariIni) {
+  Widget _buildTabelPosterExcel({
+    required String satuan,
+    required Map<String, CrashBlokRecord> blokMap,
+    required bool modeHarian,
+  }) {
+    if (blokMap.isEmpty) {
+      return Container(
+        width: double.infinity,
+        padding: const EdgeInsets.all(10),
+        decoration: BoxDecoration(
+          color: Colors.white.withOpacity(0.08),
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: Colors.white24),
+        ),
+        child: Text(
+          modeHarian
+              ? 'Belum ada realisasi HI diinput pada tanggal ini.'
+              : 'Belum ada blok terdaftar pada pekerjaan ini.',
+          style: const TextStyle(color: Colors.white70, fontSize: 10.5),
+        ),
+      );
+    }
+
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Table(
+        defaultColumnWidth: const IntrinsicColumnWidth(),
+        border: TableBorder.all(
+          color: const Color(0xFFFACC15).withOpacity(0.65),
+          width: 0.9,
+        ),
+        children: [
+          TableRow(
+            decoration: const BoxDecoration(color: Color(0xFF022C22)),
+            children: [
+              _selHeaderExcel('BLOK'),
+              _selHeaderExcel('PLAN'),
+              if (modeHarian) _selHeaderExcel('HI'),
+              _selHeaderExcel('SHI'),
+              _selHeaderExcel('SISA'),
+              _selHeaderExcel('%'),
+            ],
+          ),
+          ...blokMap.entries.toList().asMap().entries.map((rowEntry) {
+            final idx = rowEntry.key;
+            final kodeBlok = rowEntry.value.key;
+            final b = rowEntry.value.value;
+            final satB =
+                _normalizeSatuan(b.satuan.isNotEmpty ? b.satuan : satuan);
+            final bgRow = idx.isEven
+                ? Colors.white.withOpacity(0.11)
+                : Colors.white.withOpacity(0.05);
+
+            return TableRow(
+              decoration: BoxDecoration(color: bgRow),
+              children: [
+                _selDataExcel(kodeBlok, bold: true, alignLeft: true),
+                _selDataExcel(_fmtAngka(b.plan, satB)),
+                if (modeHarian)
+                  _selDataExcel('+${_fmtAngka(b.hi, satB)}',
+                      highlightGold: true),
+                _selDataExcel(_fmtAngka(b.shi, satB), bold: true),
+                _selDataExcel(_fmtAngka(b.sisaPlan, satB)),
+                _selDataExcel(_fmtPct(b.persenRealisasi),
+                    highlightGold: b.persenRealisasi >= 100),
+              ],
+            );
+          }),
+        ],
+      ),
+    );
+  }
+
+  Widget _selHeaderExcel(String text) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+      child: Text(
+        text,
+        textAlign: TextAlign.center,
+        style: const TextStyle(
+          color: Color(0xFFFACC15),
+          fontSize: 10,
+          fontWeight: FontWeight.w900,
+        ),
+      ),
+    );
+  }
+
+  Widget _selDataExcel(
+    String text, {
+    bool bold = false,
+    bool alignLeft = false,
+    bool highlightGold = false,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5.5),
+      child: Text(
+        text,
+        textAlign: alignLeft ? TextAlign.left : TextAlign.right,
+        style: TextStyle(
+          color: highlightGold ? const Color(0xFFFEF08A) : Colors.white,
+          fontSize: 10.5,
+          fontWeight: bold || highlightGold ? FontWeight.w800 : FontWeight.w600,
+        ),
+      ),
+    );
+  }
+    Widget _buildKontenPosterHarian(String tglStr, List<String> jenisHariIni) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -1661,15 +1828,15 @@ class _CrashProgramScreenState extends State<CrashProgramScreen> {
         ),
         const SizedBox(height: 4),
         const Text(
-          'REALISASI HARIAN CRASH PROGRAM',
+          'POSTER HARIAN (SHI KEMARIN + HI)',
           style: TextStyle(
             color: Colors.white,
-            fontSize: 15.5,
+            fontSize: 15,
             fontWeight: FontWeight.w900,
           ),
         ),
         Text(
-          'Unit: $_unit • Hanya Realisasi Diinput Hari Ini',
+          'Unit: $_unit • Rekap Realisasi Hari Ini per Kolom',
           style: const TextStyle(
             color: Color(0xFFA7F3D0),
             fontSize: 11.5,
@@ -1704,12 +1871,12 @@ class _CrashProgramScreenState extends State<CrashProgramScreen> {
               padding: const EdgeInsets.only(bottom: 10),
               child: Container(
                 width: double.infinity,
-                padding: const EdgeInsets.all(12),
+                padding: const EdgeInsets.all(10),
                 decoration: BoxDecoration(
-                  color: Colors.white.withOpacity(0.12),
+                  color: Colors.white.withOpacity(0.1),
                   borderRadius: BorderRadius.circular(12),
                   border: Border.all(
-                      color: const Color(0xFFFACC15).withOpacity(0.5)),
+                      color: const Color(0xFFFACC15).withOpacity(0.55)),
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -1726,42 +1893,21 @@ class _CrashProgramScreenState extends State<CrashProgramScreen> {
                           ),
                         ),
                         Text(
-                          'Sisa: ${_fmtAngka(ring['sisa'] ?? 0, satuan)}$satuan',
+                          'HI: +${_fmtAngka(ring['hi'] ?? 0, satuan)} • SHI: ${_fmtAngka(ring['shi'] ?? 0, satuan)} $satuan',
                           style: const TextStyle(
                             color: Color(0xFFFEF08A),
-                            fontSize: 11.5,
+                            fontSize: 11,
                             fontWeight: FontWeight.w800,
                           ),
                         ),
                       ],
                     ),
-                    const SizedBox(height: 5),
-                    Text(
-                      'HI: ${_fmtAngka(ring['hi'] ?? 0, satuan)}$satuan  •  SHI: ${_fmtAngka(ring['shi'] ?? 0, satuan)}$satuan  •  Plan: ${_fmtAngka(ring['rencana'] ?? 0, satuan)}$satuan',
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w700,
-                      ),
+                    const SizedBox(height: 6),
+                    _buildTabelPosterExcel(
+                      satuan: satuan,
+                      blokMap: blokHariIni,
+                      modeHarian: true,
                     ),
-                    if (blokHariIni.isNotEmpty) ...[
-                      const SizedBox(height: 6),
-                      ...blokHariIni.entries.map((e) {
-                        final b = e.value;
-                        final satB = _normalizeSatuan(
-                            b.satuan.isNotEmpty ? b.satuan : satuan);
-                        return Padding(
-                          padding: const EdgeInsets.only(top: 2),
-                          child: Text(
-                            '• Blok ${e.key}: HI ${_fmtAngka(b.hi, satB)}$satB | SHI ${_fmtAngka(b.shi, satB)}$satB | Sisa ${_fmtAngka(b.sisaPlan, satB)}$satB',
-                            style: const TextStyle(
-                              color: Color(0xFFECFDF5),
-                              fontSize: 11,
-                            ),
-                          ),
-                        );
-                      }),
-                    ],
                   ],
                 ),
               ),
@@ -1798,7 +1944,7 @@ class _CrashProgramScreenState extends State<CrashProgramScreen> {
         ),
         const SizedBox(height: 4),
         const Text(
-          'POSTER GLOBAL SHI VS PLAN PER BLOK',
+          'POSTER GLOBAL SHI VS PLAN',
           style: TextStyle(
             color: Colors.white,
             fontSize: 15,
@@ -1806,7 +1952,7 @@ class _CrashProgramScreenState extends State<CrashProgramScreen> {
           ),
         ),
         Text(
-          'Unit: $_unit • Progres SHI vs Plan per Jenis Kerja & Blok',
+          'Unit: $_unit • Tabel Progres SHI vs Plan per Blok',
           style: const TextStyle(
             color: Color(0xFFA7F3D0),
             fontSize: 11.5,
@@ -1823,12 +1969,12 @@ class _CrashProgramScreenState extends State<CrashProgramScreen> {
             padding: const EdgeInsets.only(bottom: 10),
             child: Container(
               width: double.infinity,
-              padding: const EdgeInsets.all(12),
+              padding: const EdgeInsets.all(10),
               decoration: BoxDecoration(
-                color: Colors.white.withOpacity(0.12),
+                color: Colors.white.withOpacity(0.1),
                 borderRadius: BorderRadius.circular(12),
                 border: Border.all(
-                    color: const Color(0xFFFACC15).withOpacity(0.5)),
+                    color: const Color(0xFFFACC15).withOpacity(0.55)),
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -1845,42 +1991,21 @@ class _CrashProgramScreenState extends State<CrashProgramScreen> {
                         ),
                       ),
                       Text(
-                        _fmtPct(ring['persen'] ?? 0),
+                        'SHI ${_fmtAngka(ring['shi'] ?? 0, satuan)} / Plan ${_fmtAngka(ring['rencana'] ?? 0, satuan)} (${_fmtPct(ring['persen'] ?? 0)})',
                         style: const TextStyle(
                           color: Colors.white,
-                          fontSize: 13,
-                          fontWeight: FontWeight.w900,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w800,
                         ),
                       ),
                     ],
                   ),
-                  const SizedBox(height: 4),
-                  Text(
-                    'SHI: ${_fmtAngka(ring['shi'] ?? 0, satuan)}$satuan  vs  Plan: ${_fmtAngka(ring['rencana'] ?? 0, satuan)}$satuan  (Sisa: ${_fmtAngka(ring['sisa'] ?? 0, satuan)}$satuan)',
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w700,
-                    ),
+                  const SizedBox(height: 6),
+                  _buildTabelPosterExcel(
+                    satuan: satuan,
+                    blokMap: blokMap,
+                    modeHarian: false,
                   ),
-                  if (blokMap.isNotEmpty) ...[
-                    const SizedBox(height: 6),
-                    ...blokMap.entries.map((e) {
-                      final b = e.value;
-                      final satB = _normalizeSatuan(
-                          b.satuan.isNotEmpty ? b.satuan : satuan);
-                      return Padding(
-                        padding: const EdgeInsets.only(top: 2),
-                        child: Text(
-                          '• Blok ${e.key}: SHI ${_fmtAngka(b.shi, satB)} / Plan${_fmtAngka(b.plan, satB)} $satB • Sisa ${_fmtAngka(b.sisaPlan, satB)} $satB (${_fmtPct(b.persenRealisasi)})',
-                          style: const TextStyle(
-                            color: Color(0xFFA7F3D0),
-                            fontSize: 11,
-                          ),
-                        ),
-                      );
-                    }),
-                  ],
                 ],
               ),
             ),
@@ -1889,7 +2014,7 @@ class _CrashProgramScreenState extends State<CrashProgramScreen> {
       ],
     );
   }
-   @override
+    @override
   Widget build(BuildContext context) {
     final tglLabel = DateFormat('dd MMM yyyy', 'id_ID').format(_tanggal);
     final blokMap = _rekapPerBlok(_activeKategori);
@@ -2243,7 +2368,7 @@ class _CrashProgramScreenState extends State<CrashProgramScreen> {
                                   style: const TextStyle(
                                     fontSize: 11.5,
                                     fontWeight: FontWeight.w700,
-                                    color: Color(0xFF064E3B),
+                                    color: Color(0xFF065F46),
                                   ),
                                 ),
                               ],
@@ -2308,7 +2433,7 @@ class _CrashProgramScreenState extends State<CrashProgramScreen> {
                       ),
                     ),
                     const SizedBox(width: 8),
-                 Expanded(
+                Expanded(
                       child: ElevatedButton.icon(
                         style: ElevatedButton.styleFrom(
                           backgroundColor: const Color(0xFF059669),
