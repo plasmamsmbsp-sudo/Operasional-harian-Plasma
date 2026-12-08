@@ -278,6 +278,31 @@ class _CrashProgramScreenState extends State<CrashProgramScreen> {
   String _fmtHa(double v) => v.toStringAsFixed(2);
   String _fmtInt(num v) => NumberFormat('#,##0', 'id_ID').format(v.round());
 
+  String _fmtKomaSatuan(double val, String satuan) {
+    final norm = _normalizeSatuan(satuan);
+    if (norm == 'Pokok') {
+      return '${NumberFormat('#,##0', 'id_ID').format(val.round())} pokok';
+    }
+    final formatted = val.toStringAsFixed(2).replaceAll('.', ',');
+    final clean = formatted.endsWith(',00')
+        ? formatted.substring(0, formatted.length - 3)
+        : (formatted.endsWith('0')
+            ? formatted.substring(0, formatted.length - 1)
+            : formatted);
+    return '$clean Ha';
+  }
+
+  String _fmtKomaAngka(double val) {
+    final formatted = val.toStringAsFixed(2).replaceAll('.', ',');
+    if (formatted.endsWith(',00')) {
+      return formatted.substring(0, formatted.length - 3);
+    }
+    if (formatted.endsWith('0')) {
+      return formatted.substring(0, formatted.length - 1);
+    }
+    return formatted;
+  }
+
   String _satuanAktifJenis(String jenis) {
     final fromMap = _satuanPekerjaan[jenis];
     if (fromMap != null && fromMap.trim().isNotEmpty) {
@@ -289,7 +314,7 @@ class _CrashProgramScreenState extends State<CrashProgramScreen> {
     }
     return jenis.toLowerCase().contains('pruning') ? 'Pokok' : 'Ha';
   }
-   double _ambilShiKemarin(
+    double _ambilShiKemarin(
     String jenis,
     String kodeBlok,
     Map<dynamic, dynamic>? byDateMap,
@@ -656,7 +681,216 @@ class _CrashProgramScreenState extends State<CrashProgramScreen> {
       'persen': persen,
     };
   }
-    Future<void> _bukaDialogPengaturan() async {
+    Future<void> _editJenisPekerjaan(String jenisLama) async {
+    final namaCtrl = TextEditingController(text: jenisLama);
+    String satuanBaru = _satuanAktifJenis(jenisLama);
+    final targetCtrl = TextEditingController(
+      text: ((_targetPekerjaan[jenisLama] ?? 0) > 0)
+          ? (_targetPekerjaan[jenisLama] ?? 0).toString()
+          : '',
+    );
+
+    double parseD(String s) =>
+        double.tryParse(s.replaceAll(',', '.').trim()) ?? 0;
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (innerCtx, setModal) => AlertDialog(
+          title: const Text(
+            'Edit Jenis Pekerjaan',
+            style: TextStyle(fontSize: 15, fontWeight: FontWeight.w900),
+          ),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(
+                  controller: namaCtrl,
+                  textCapitalization: TextCapitalization.words,
+                  decoration: const InputDecoration(
+                    labelText: 'Nama Jenis Pekerjaan',
+                    isDense: true,
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                DropdownButtonFormField<String>(
+                  value: satuanBaru,
+                  isExpanded: true,
+                  decoration: const InputDecoration(
+                    labelText: 'Satuan (Ha / Pokok)',
+                    isDense: true,
+                    border: OutlineInputBorder(),
+                  ),
+                  items: const [
+                    DropdownMenuItem(value: 'Ha', child: Text('Hektare (Ha)')),
+                    DropdownMenuItem(
+                        value: 'Pokok', child: Text('Pokok (Pkk)')),
+                  ],
+                  onChanged: (v) {
+                    if (v != null) {
+                      setModal(() => satuanBaru = _normalizeSatuan(v));
+                    }
+                  },
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: targetCtrl,
+                  keyboardType:
+                      const TextInputType.numberWithOptions(decimal: true),
+                  decoration: InputDecoration(
+                    labelText: 'Target Global ($satuanBaru)',
+                    isDense: true,
+                    border: const OutlineInputBorder(),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Batal'),
+            ),
+            ElevatedButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Simpan'),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    if (confirmed != true) return;
+    final jenisBaru = namaCtrl.text.trim();
+    if (jenisBaru.isEmpty) return;
+
+    final satNorm = _normalizeSatuan(satuanBaru);
+    final targetVal = parseD(targetCtrl.text);
+
+    setState(() {
+      final idxList = _jenisPekerjaanList.indexOf(jenisLama);
+      if (idxList >= 0) {
+        if (jenisBaru != jenisLama && _jenisPekerjaanList.contains(jenisBaru)) {
+          _jenisPekerjaanList.removeAt(idxList);
+        } else {
+          _jenisPekerjaanList[idxList] = jenisBaru;
+        }
+      }
+
+      _satuanPekerjaan.remove(jenisLama);
+      _satuanPekerjaan[jenisBaru] = satNorm;
+
+      _targetPekerjaan.remove(jenisLama);
+      _targetPekerjaan[jenisBaru] = targetVal;
+
+      if (jenisBaru != jenisLama) {
+        final keysToMove = _masterBlokRencana.keys
+            .where((k) => k.endsWith('|$jenisLama'))
+            .toList();
+        for (final oldKey in keysToMove) {
+          final prefix =
+              oldKey.substring(0, oldKey.length - jenisLama.length - 1);
+          final newKey = '$prefix|$jenisBaru';
+          final oldList = _masterBlokRencana.remove(oldKey) ?? const [];
+          final targetList = List<MasterBlokRencana>.from(
+            _masterBlokRencana[newKey] ?? const [],
+          );
+          for (final m in oldList) {
+            final i = targetList.indexWhere((x) => x.blok == m.blok);
+            final updatedM = m.copyWith(satuan: satNorm);
+            if (i >= 0) {
+              targetList[i] = updatedM;
+            } else {
+              targetList.add(updatedM);
+            }
+          }
+          _masterBlokRencana[newKey] = targetList;
+        }
+      } else {
+        for (final k in _masterBlokRencana.keys.toList()) {
+          if (k.endsWith('|$jenisBaru')) {
+            _masterBlokRencana[k] = (_masterBlokRencana[k] ?? const [])
+                .map((m) => m.copyWith(satuan: satNorm))
+                .toList();
+          }
+        }
+      }
+
+      _records = _records.map((r) {
+        if (r.kategori == jenisLama) {
+          return r.copyWith(kategori: jenisBaru, satuan: satNorm);
+        }
+        return r;
+      }).toList();
+
+      if (_activeKategori == jenisLama) {
+        _activeKategori = jenisBaru;
+      }
+    });
+
+    await _saveData(showSnack: true);
+  }
+
+  Future<void> _hapusJenisPekerjaan(String jenis) async {
+    if (_jenisPekerjaanList.length <= 1) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            behavior: SnackBarBehavior.floating,
+            backgroundColor: Colors.orange,
+            content: Text('Minimal harus ada 1 jenis pekerjaan.'),
+          ),
+        );
+      }
+      return;
+    }
+
+    final yakin = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text(
+          'Hapus Jenis Pekerjaan',
+          style: TextStyle(fontSize: 15, fontWeight: FontWeight.w900),
+        ),
+        content: Text(
+          'Hapus "$jenis" beserta master blok dan data realisasi hari ini pada jenis tersebut?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Batal'),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.red,
+              foregroundColor: Colors.white,
+            ),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Hapus'),
+          ),
+        ],
+      ),
+    );
+
+    if (yakin != true) return;
+
+    setState(() {
+      _jenisPekerjaanList.remove(jenis);
+      _satuanPekerjaan.remove(jenis);
+      _targetPekerjaan.remove(jenis);
+      _masterBlokRencana.removeWhere((k, _) => k.endsWith('|$jenis'));
+      _records.removeWhere((r) => r.kategori == jenis);
+      if (_activeKategori == jenis) {
+        _activeKategori = _jenisPekerjaanList.first;
+      }
+    });
+
+    await _saveData(showSnack: true);
+  }
+
+  Future<void> _bukaDialogPengaturan() async {
     final unitCtrl = TextEditingController();
     final jenisCtrl = TextEditingController();
     String modalJenis = _activeKategori;
@@ -875,6 +1109,38 @@ class _CrashProgramScreenState extends State<CrashProgramScreen> {
                         ),
                       ],
                     ),
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            onPressed: () async {
+                              final targetEdit = modalJenis;
+                              Navigator.pop(ctx);
+                              await _editJenisPekerjaan(targetEdit);
+                            },
+                            icon: const Icon(Icons.edit_outlined, size: 16),
+                            label: const Text('Edit Pekerjaan'),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: Colors.red,
+                              side: const BorderSide(color: Colors.red),
+                            ),
+                            onPressed: () async {
+                              final targetHapus = modalJenis;
+                              Navigator.pop(ctx);
+                              await _hapusJenisPekerjaan(targetHapus);
+                            },
+                            icon: const Icon(Icons.delete_outline, size: 16),
+                            label: const Text('Hapus'),
+                          ),
+                        ),
+                      ],
+                    ),
                     const Divider(height: 18),
                     Text('3. Master Blok Rencana ($_unit • $modalJenis)',
                         style: const TextStyle(fontWeight: FontWeight.bold)),
@@ -912,7 +1178,7 @@ class _CrashProgramScreenState extends State<CrashProgramScreen> {
                               labelText: 'Pokok',
                               isDense: true,
                               border: OutlineInputBorder(),
-                            ),
+            ),
                           ),
                         ),
                       ],
@@ -1011,8 +1277,8 @@ class _CrashProgramScreenState extends State<CrashProgramScreen> {
         },
       ),
     );
-    }
-   Future<void> _dialogKelolaKolom() async {
+  }
+    Future<void> _dialogKelolaKolom() async {
     final namaCtrl = TextEditingController();
     bool isNumericBaru = true;
 
@@ -1040,7 +1306,7 @@ class _CrashProgramScreenState extends State<CrashProgramScreen> {
                     controller: namaCtrl,
                     textCapitalization: TextCapitalization.words,
                     decoration: const InputDecoration(
-                      labelText: 'Nama Kolom (Contoh: HK / Rotasi / Keterangan)',
+                      labelText: 'Nama Kolom (Contoh: TK / HK / Keterangan)',
                       isDense: true,
                       border: OutlineInputBorder(),
                     ),
@@ -1364,65 +1630,64 @@ class _CrashProgramScreenState extends State<CrashProgramScreen> {
       await _saveData(showSnack: true);
     }
   }
-  String _susunLaporanWaElegan() {
-    final tglStr = DateFormat('EEEE, dd MMM yyyy', 'id_ID').format(_tanggal);
+    String _susunLaporanWaElegan() {
+    final tglStr = DateFormat('dd-MM-yyyy').format(_tanggal);
     final aktifKolom = _kolomTambahan.where((c) => c.enabled).toList();
     final buf = StringBuffer()
-      ..writeln('🌿 *CRASH PROGRAM — KENCANA OPS DAILY*')
-      ..writeln('━━━━━━━━━━━━━━━━━━━━━━')
-      ..writeln('📍 Unit    : *$_unit*')
-      ..writeln('📅 Tanggal : *$tglStr*')
-      ..writeln('━━━━━━━━━━━━━━━━━━━━━━');
+      ..writeln('Laporan Realisasi Crash program')
+      ..writeln('Tanggal : $tglStr')
+      ..writeln('Afdeling : $_unit');
 
     for (final jenis in _jenisPekerjaanList) {
-      final satuan = _satuanAktifJenis(jenis);
+      final satuanDefault = _satuanAktifJenis(jenis);
       final blokMap = _rekapPerBlok(jenis);
-      final ring = _ringkasanJenisPekerjaan(jenis);
-      final targetTxt = (ring['target'] ?? 0) > 0
-          ? ' | Target: *${_fmtAngka(ring['target']!, satuan)} $satuan*'
-          : '';
 
       buf
         ..writeln()
-        ..writeln(
-            '📌 *${jenis.toUpperCase()} (SATUAN: ${satuan.toUpperCase()})*')
-        ..writeln(
-            '• Plan/Rencana : *${_fmtAngka(ring['rencana']!, satuan)} $satuan*$targetTxt')
-        ..writeln(
-            '• Realisasi HI : *${_fmtAngka(ring['hi']!, satuan)} $satuan*  |  SHI: *${_fmtAngka(ring['shi']!, satuan)} $satuan*')
-        ..writeln(
-            '• Sisa Plan    : *${_fmtAngka(ring['sisa']!, satuan)} $satuan*  |  Realisasi: *${_fmtPct(ring['persen']!)}*')
-        ..writeln(
-            '• Luas & Pokok : *${_fmtHa(ring['ha']!)} Ha* | *${_fmtInt(ring['pokok']!)} Pokok* (${blokMap.length} Blok)');
+        ..writeln('-$jenis');
 
       if (blokMap.isEmpty) {
-        buf.writeln('  _Belum ada data blok._');
-      } else {
-        int no = 1;
-        blokMap.forEach((kodeBlok, b) {
-          final satB =
-              _normalizeSatuan(b.satuan.isNotEmpty ? b.satuan : satuan);
-          final extraParts = <String>[];
-          for (final col in aktifKolom) {
-            final val = (b.extraValues[col.key] ?? '').trim();
-            if (val.isNotEmpty) {
-              extraParts.add('${col.label}: $val');
+        buf
+          ..writeln('Blok : -')
+          ..writeln('Realisasi HI/SHI : -');
+        continue;
+      }
+
+      blokMap.forEach((kodeBlok, b) {
+        final satB =
+            _normalizeSatuan(b.satuan.isNotEmpty ? b.satuan : satuanDefault);
+        final hiTxt = _fmtKomaSatuan(b.hi, satB);
+        final shiTxt = _fmtKomaSatuan(b.shi, satB);
+
+        buf
+          ..writeln()
+          ..writeln('Blok : $kodeBlok')
+          ..writeln('Realisasi HI/SHI : $hiTxt / $shiTxt');
+
+        for (final col in aktifKolom) {
+          final rawVal = (b.extraValues[col.key] ?? '').trim();
+          if (rawVal.isEmpty) continue;
+          String valTampil = rawVal;
+          if (col.isNumeric) {
+            final parsed = double.tryParse(rawVal.replaceAll(',', '.'));
+            if (parsed != null) {
+              valTampil = _fmtKomaAngka(parsed);
             }
           }
-          final extraSuffix =
-              extraParts.isNotEmpty ? ' | ${extraParts.join(' • ')}' : '';
-
-          buf.writeln(
-            '  ${no++}. *Blok $kodeBlok* — HI: *${_fmtAngka(b.hi, satB)} $satB* | SHI: *${_fmtAngka(b.shi, satB)} $satB* / Plan ${_fmtAngka(b.plan, satB)} $satB | Sisa *${_fmtAngka(b.sisaPlan, satB)} $satB* (*${_fmtPct(b.persenRealisasi)}*) • ${_fmtHa(b.ha)} Ha / ${_fmtInt(b.pokok)} Pkk$extraSuffix',
-          );
-        });
-      }
-      buf.writeln('──────────────────────');
+          if (col.label.trim().toLowerCase() == 'tk') {
+            buf.writeln('TK : $valTampil org');
+          } else {
+            buf.writeln('${col.label} : $valTampil');
+          }
+        }
+      });
     }
 
     final catatan = _catatanController.text.trim();
     if (catatan.isNotEmpty) {
-      buf.writeln('📝 *Catatan:* $catatan');
+      buf
+        ..writeln()
+        ..writeln('Catatan : $catatan');
     }
     return buf.toString().trim();
   }
@@ -1694,75 +1959,173 @@ class _CrashProgramScreenState extends State<CrashProgramScreen> {
     );
   }
 
+  Widget _buildLogoKencanaPoster() {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+      decoration: BoxDecoration(
+        color: const Color(0xFF022C22).withOpacity(0.9),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: const Color(0xFFFACC15), width: 1.2),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          ClipRRect(
+            borderRadius: BorderRadius.circular(6),
+            child: Image.asset(
+              'assets/images/logo_kencana.png',
+              width: 24,
+              height: 24,
+              fit: BoxFit.cover,
+              errorBuilder: (_, __, ___) => Container(
+                width: 24,
+                height: 24,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: const Color(0xFFFACC15),
+                  borderRadius: BorderRadius.circular(6),
+                ),
+                child: const Text(
+                  'KA',
+                  style: TextStyle(
+                    color: Color(0xFF042F2E),
+                    fontSize: 11,
+                    fontWeight: FontWeight.w900,
+                  ),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: 7),
+          const Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                'KENCANA AGRI',
+                style: TextStyle(
+                  color: Color(0xFFFACC15),
+                  fontSize: 10.5,
+                  fontWeight: FontWeight.w900,
+                  height: 1.05,
+                ),
+              ),
+              Text(
+                'OPS DAILY',
+                style: TextStyle(
+                  color: Color(0xFFA7F3D0),
+                  fontSize: 8.5,
+                  fontWeight: FontWeight.w700,
+                  height: 1.1,
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildTabelPosterExcel({
     required String satuan,
     required Map<String, CrashBlokRecord> blokMap,
     required bool modeHarian,
+    double totalPlan = 0,
+    double totalHi = 0,
+    double totalShi = 0,
+    double totalSisa = 0,
+    double totalPersen = 0,
   }) {
     if (blokMap.isEmpty) {
-      return Container(
-        width: double.infinity,
-        padding: const EdgeInsets.all(10),
-        decoration: BoxDecoration(
-          color: Colors.white.withOpacity(0.08),
-          borderRadius: BorderRadius.circular(8),
-          border: Border.all(color: Colors.white24),
-        ),
-        child: Text(
-          modeHarian
-              ? 'Belum ada realisasi HI diinput pada tanggal ini.'
-              : 'Belum ada blok terdaftar pada pekerjaan ini.',
-          style: const TextStyle(color: Colors.white70, fontSize: 10.5),
+      return Align(
+        alignment: Alignment.center,
+        child: Container(
+          width: double.infinity,
+          padding: const EdgeInsets.all(10),
+          decoration: BoxDecoration(
+            color: Colors.white.withOpacity(0.08),
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(color: Colors.white24),
+          ),
+          child: Text(
+            modeHarian
+                ? 'Belum ada realisasi HI diinput pada tanggal ini.'
+                : 'Belum ada blok terdaftar pada pekerjaan ini.',
+            textAlign: TextAlign.center,
+            style: const TextStyle(color: Colors.white70, fontSize: 10.5),
+          ),
         ),
       );
     }
 
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      child: Table(
-        defaultColumnWidth: const IntrinsicColumnWidth(),
-        border: TableBorder.all(
-          color: const Color(0xFFFACC15).withOpacity(0.65),
-          width: 0.9,
-        ),
-        children: [
-          TableRow(
-            decoration: const BoxDecoration(color: Color(0xFF022C22)),
-            children: [
-              _selHeaderExcel('BLOK'),
-              _selHeaderExcel('PLAN'),
-              if (modeHarian) _selHeaderExcel('HI'),
-              _selHeaderExcel('SHI'),
-              _selHeaderExcel('SISA'),
-              _selHeaderExcel('%'),
-            ],
+    return Align(
+      alignment: Alignment.center,
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Table(
+          defaultColumnWidth: const IntrinsicColumnWidth(),
+          border: TableBorder.all(
+            color: const Color(0xFFFACC15).withOpacity(0.7),
+            width: 0.9,
           ),
-          ...blokMap.entries.toList().asMap().entries.map((rowEntry) {
-            final idx = rowEntry.key;
-            final kodeBlok = rowEntry.value.key;
-            final b = rowEntry.value.value;
-            final satB =
-                _normalizeSatuan(b.satuan.isNotEmpty ? b.satuan : satuan);
-            final bgRow = idx.isEven
-                ? Colors.white.withOpacity(0.11)
-                : Colors.white.withOpacity(0.05);
-
-            return TableRow(
-              decoration: BoxDecoration(color: bgRow),
+          children: [
+            TableRow(
+              decoration: const BoxDecoration(color: Color(0xFF022C22)),
               children: [
-                _selDataExcel(kodeBlok, bold: true, alignLeft: true),
-                _selDataExcel(_fmtAngka(b.plan, satB)),
-                if (modeHarian)
-                  _selDataExcel('+${_fmtAngka(b.hi, satB)}',
-                      highlightGold: true),
-                _selDataExcel(_fmtAngka(b.shi, satB), bold: true),
-                _selDataExcel(_fmtAngka(b.sisaPlan, satB)),
-                _selDataExcel(_fmtPct(b.persenRealisasi),
-                    highlightGold: b.persenRealisasi >= 100),
+                _selHeaderExcel('BLOK'),
+                _selHeaderExcel('PLAN'),
+                if (modeHarian) _selHeaderExcel('HI'),
+                _selHeaderExcel('SHI'),
+                _selHeaderExcel('SISA'),
+                _selHeaderExcel('%'),
               ],
-            );
-          }),
-        ],
+            ),
+            ...blokMap.entries.toList().asMap().entries.map((rowEntry) {
+              final idx = rowEntry.key;
+              final kodeBlok = rowEntry.value.key;
+              final b = rowEntry.value.value;
+              final satB =
+                  _normalizeSatuan(b.satuan.isNotEmpty ? b.satuan : satuan);
+              final bgRow = idx.isEven
+                  ? Colors.white.withOpacity(0.11)
+                  : Colors.white.withOpacity(0.05);
+
+              return TableRow(
+                decoration: BoxDecoration(color: bgRow),
+                children: [
+                  _selDataExcel(kodeBlok, bold: true, alignLeft: true),
+                  _selDataExcel(_fmtAngka(b.plan, satB)),
+                  if (modeHarian)
+                    _selDataExcel('+${_fmtAngka(b.hi, satB)}',
+                        highlightGold: true),
+                  _selDataExcel(_fmtAngka(b.shi, satB), bold: true),
+                  _selDataExcel(_fmtAngka(b.sisaPlan, satB)),
+                  _selDataExcel(_fmtPct(b.persenRealisasi),
+                      highlightGold: b.persenRealisasi >= 100),
+                ],
+              );
+            }),
+            TableRow(
+              decoration: BoxDecoration(
+                  color: const Color(0xFFFACC15).withOpacity(0.22)),
+              children: [
+                _selDataExcel('TOTAL',
+                    bold: true, alignLeft: true, highlightGold: true),
+                _selDataExcel(_fmtAngka(totalPlan, satuan),
+                    bold: true, highlightGold: true),
+                if (modeHarian)
+                  _selDataExcel('+${_fmtAngka(totalHi, satuan)}',
+                      bold: true, highlightGold: true),
+                _selDataExcel(_fmtAngka(totalShi, satuan),
+                    bold: true, highlightGold: true),
+                _selDataExcel(_fmtAngka(totalSisa, satuan),
+                    bold: true, highlightGold: true),
+                _selDataExcel(_fmtPct(totalPersen),
+                    bold: true, highlightGold: true),
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -1808,14 +2171,7 @@ class _CrashProgramScreenState extends State<CrashProgramScreen> {
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            const Text(
-              'KENCANA OPS DAILY',
-              style: TextStyle(
-                color: Color(0xFFFACC15),
-                fontSize: 11,
-                fontWeight: FontWeight.w900,
-              ),
-            ),
+            _buildLogoKencanaPoster(),
             Text(
               tglStr,
               style: const TextStyle(
@@ -1826,7 +2182,7 @@ class _CrashProgramScreenState extends State<CrashProgramScreen> {
             ),
           ],
         ),
-        const SizedBox(height: 4),
+        const SizedBox(height: 8),
         const Text(
           'POSTER HARIAN (SHI KEMARIN + HI)',
           style: TextStyle(
@@ -1879,7 +2235,7 @@ class _CrashProgramScreenState extends State<CrashProgramScreen> {
                       color: const Color(0xFFFACC15).withOpacity(0.55)),
                 ),
                 child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -1902,11 +2258,16 @@ class _CrashProgramScreenState extends State<CrashProgramScreen> {
                         ),
                       ],
                     ),
-                    const SizedBox(height: 6),
+                    const SizedBox(height: 8),
                     _buildTabelPosterExcel(
                       satuan: satuan,
                       blokMap: blokHariIni,
                       modeHarian: true,
+                      totalPlan: ring['rencana'] ?? 0,
+                      totalHi: ring['hi'] ?? 0,
+                      totalShi: ring['shi'] ?? 0,
+                      totalSisa: ring['sisa'] ?? 0,
+                      totalPersen: ring['persen'] ?? 0,
                     ),
                   ],
                 ),
@@ -1924,14 +2285,7 @@ class _CrashProgramScreenState extends State<CrashProgramScreen> {
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            const Text(
-              'KENCANA OPS DAILY',
-              style: TextStyle(
-                color: Color(0xFFFACC15),
-                fontSize: 11,
-                fontWeight: FontWeight.w900,
-              ),
-            ),
+            _buildLogoKencanaPoster(),
             Text(
               tglStr,
               style: const TextStyle(
@@ -1942,12 +2296,12 @@ class _CrashProgramScreenState extends State<CrashProgramScreen> {
             ),
           ],
         ),
-        const SizedBox(height: 4),
+        const SizedBox(height: 8),
         const Text(
-          'POSTER GLOBAL SHI VS PLAN',
+          'REALISASI CRASH PROGRAM SHI VS PLAN BY BLOK',
           style: TextStyle(
             color: Colors.white,
-            fontSize: 15,
+            fontSize: 14.5,
             fontWeight: FontWeight.w900,
           ),
         ),
@@ -1977,7 +2331,7 @@ class _CrashProgramScreenState extends State<CrashProgramScreen> {
                     color: const Color(0xFFFACC15).withOpacity(0.55)),
               ),
               child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -2000,11 +2354,16 @@ class _CrashProgramScreenState extends State<CrashProgramScreen> {
                       ),
                     ],
                   ),
-                  const SizedBox(height: 6),
+                  const SizedBox(height: 8),
                   _buildTabelPosterExcel(
                     satuan: satuan,
                     blokMap: blokMap,
                     modeHarian: false,
+                    totalPlan: ring['rencana'] ?? 0,
+                    totalHi: ring['hi'] ?? 0,
+                    totalShi: ring['shi'] ?? 0,
+                    totalSisa: ring['sisa'] ?? 0,
+                    totalPersen: ring['persen'] ?? 0,
                   ),
                 ],
               ),
@@ -2134,31 +2493,53 @@ class _CrashProgramScreenState extends State<CrashProgramScreen> {
                           ],
                         ),
                         const SizedBox(height: 10),
-                        SingleChildScrollView(
-                          scrollDirection: Axis.horizontal,
-                          child: Row(
-                            children: _jenisPekerjaanList.map((jenis) {
-                              final aktif = _activeKategori == jenis;
-                              final satJ = _satuanAktifJenis(jenis);
-                              return Padding(
-                                padding: const EdgeInsets.only(right: 8),
-                                child: ChoiceChip(
-                                  label: Text('$jenis ($satJ)'),
-                                  selected: aktif,
-                                  selectedColor: const Color(0xFF065F46),
-                                  labelStyle: TextStyle(
-                                    color: aktif
-                                        ? Colors.white
-                                        : const Color(0xFF064E3B),
-                                    fontWeight: FontWeight.bold,
-                                    fontSize: 12,
-                                  ),
-                                  onSelected: (_) =>
-                                      setState(() => _activeKategori = jenis),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: SingleChildScrollView(
+                                scrollDirection: Axis.horizontal,
+                                child: Row(
+                                  children: _jenisPekerjaanList.map((jenis) {
+                                    final aktif = _activeKategori == jenis;
+                                    final satJ = _satuanAktifJenis(jenis);
+                                    return Padding(
+                                      padding: const EdgeInsets.only(right: 8),
+                                      child: ChoiceChip(
+                                        label: Text('$jenis ($satJ)'),
+                                        selected: aktif,
+                                        selectedColor: const Color(0xFF065F46),
+                                        labelStyle: TextStyle(
+                                          color: aktif
+                                              ? Colors.white
+                                              : const Color(0xFF064E3B),
+                                          fontWeight: FontWeight.bold,
+                                          fontSize: 12,
+                                        ),
+                                        onSelected: (_) => setState(
+                                            () => _activeKategori = jenis),
+                                      ),
+                                    );
+                                  }).toList(),
                                 ),
-                              );
-                            }).toList(),
-                          ),
+                              ),
+                            ),
+                            IconButton(
+                              tooltip: 'Edit $_activeKategori',
+                              visualDensity: VisualDensity.compact,
+                              icon: const Icon(Icons.edit_outlined,
+                                  size: 18, color: Color(0xFF065F46)),
+                              onPressed: () =>
+                                  _editJenisPekerjaan(_activeKategori),
+                            ),
+                            IconButton(
+                              tooltip: 'Hapus $_activeKategori',
+                              visualDensity: VisualDensity.compact,
+                              icon: const Icon(Icons.delete_outline,
+                                  size: 18, color: Colors.red),
+                              onPressed: () =>
+                                  _hapusJenisPekerjaan(_activeKategori),
+                            ),
+                          ],
                         ),
                       ],
                     ),
@@ -2215,7 +2596,7 @@ class _CrashProgramScreenState extends State<CrashProgramScreen> {
                     ],
                   ),
                 ),
-                const SizedBox(height: 10),
+                                const SizedBox(height: 10),
                 const Text(
                   'REKAPAN REALISASI HI & SHI PER BLOK',
                   style: TextStyle(
@@ -2433,7 +2814,7 @@ class _CrashProgramScreenState extends State<CrashProgramScreen> {
                       ),
                     ),
                     const SizedBox(width: 8),
-                Expanded(
+                    Expanded(
                       child: ElevatedButton.icon(
                         style: ElevatedButton.styleFrom(
                           backgroundColor: const Color(0xFF059669),
