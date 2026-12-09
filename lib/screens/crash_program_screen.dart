@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'package:excel/excel.dart' as xls;
@@ -208,6 +209,7 @@ class CrashProgramScreen extends StatefulWidget {
 
 class _CrashProgramScreenState extends State<CrashProgramScreen> {
   static const String _storageKey = 'kencana_ops_crash_program_v3';
+  static const String _bannerStorageKey = 'kencana_ops_crash_banner_v1';
   static const List<String> _legacyKeys = [
     'kencana_ops_crash_program_v2',
     'kencana_ops_crash_program_v1',
@@ -219,6 +221,15 @@ class _CrashProgramScreenState extends State<CrashProgramScreen> {
   bool _isLoading = true;
   bool _isSyncing = false;
   bool _isExporting = false;
+
+  Timer? _jamDetikTimer;
+  DateTime _waktuSekarang = DateTime.now();
+
+  String _teksBanner =
+      'Fokus tuntas target Crash Program hari ini — aman, tertib & tepat sasaran.';
+  String _labelBanner = 'NOTE & MOTIVASI HOST';
+  bool _hostModeAktif = true;
+  String _pinHost = '1234';
 
   List<String> _unitList = [
     'Plasma BSP',
@@ -256,10 +267,17 @@ class _CrashProgramScreenState extends State<CrashProgramScreen> {
         ? widget.initialUnit!.trim()
         : 'Plasma BSP';
     _loadData();
+    _muatBannerHost();
+    _jamDetikTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (mounted) {
+        setState(() => _waktuSekarang = DateTime.now());
+      }
+    });
   }
 
   @override
   void dispose() {
+    _jamDetikTimer?.cancel();
     _catatanController.dispose();
     super.dispose();
   }
@@ -313,6 +331,376 @@ class _CrashProgramScreenState extends State<CrashProgramScreen> {
       return _normalizeSatuan(blokMap.values.first.satuan);
     }
     return jenis.toLowerCase().contains('pruning') ? 'Pokok' : 'Ha';
+  }
+    Future<void> _muatBannerHost() async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString(_bannerStorageKey);
+    if (raw == null || raw.isEmpty) return;
+    try {
+      final map = jsonDecode(raw) as Map<String, dynamic>;
+      if (!mounted) return;
+      setState(() {
+        final teks = (map['teks'] ?? '').toString().trim();
+        final label = (map['label'] ?? '').toString().trim();
+        final pin = (map['pin'] ?? '').toString().trim();
+        if (teks.isNotEmpty) _teksBanner = teks;
+        if (label.isNotEmpty) _labelBanner = label;
+        if (pin.isNotEmpty) _pinHost = pin;
+        _hostModeAktif = map['hostMode'] == true;
+      });
+    } catch (_) {}
+  }
+
+  Future<void> _simpanBannerHost() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(
+      _bannerStorageKey,
+      jsonEncode({
+        'teks': _teksBanner,
+        'label': _labelBanner,
+        'pin': _pinHost,
+        'hostMode': _hostModeAktif,
+      }),
+    );
+  }
+
+  Future<bool> _verifikasiAksesHost() async {
+    if (_hostModeAktif) return true;
+    final pinCtrl = TextEditingController();
+    bool salahPin = false;
+
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (innerCtx, setModal) => AlertDialog(
+          title: const Text(
+            'Verifikasi Akses Host',
+            style: TextStyle(fontSize: 15, fontWeight: FontWeight.w900),
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Banner hanya dapat diubah oleh Host. Masukkan PIN Host untuk mengaktifkan mode Host:',
+                style: TextStyle(fontSize: 12),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: pinCtrl,
+                autofocus: true,
+                obscureText: true,
+                keyboardType: TextInputType.number,
+                decoration: InputDecoration(
+                  labelText: 'PIN Host',
+                  errorText: salahPin ? 'PIN Host salah' : null,
+                  isDense: true,
+                  border: const OutlineInputBorder(),
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Batal'),
+            ),
+            ElevatedButton(
+              onPressed: () {
+                if (pinCtrl.text.trim() == _pinHost) {
+                  Navigator.pop(ctx, true);
+                } else {
+                  setModal(() => salahPin = true);
+                }
+              },
+              child: const Text('Masuk Host'),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    if (ok == true && mounted) {
+      setState(() => _hostModeAktif = true);
+      await _simpanBannerHost();
+      return true;
+    }
+    return false;
+  }
+
+  Future<void> _dialogEditBannerHost() async {
+    final diizinkan = await _verifikasiAksesHost();
+    if (!diizinkan || !mounted) return;
+
+    final labelCtrl = TextEditingController(text: _labelBanner);
+    final teksCtrl = TextEditingController(text: _teksBanner);
+    final pinCtrl = TextEditingController(text: _pinHost);
+    bool kunciSetelahSimpan = false;
+
+    final simpan = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (innerCtx, setModal) => AlertDialog(
+          title: const Text(
+            'Edit Banner Host (Motivasi / Note)',
+            style: TextStyle(fontSize: 15, fontWeight: FontWeight.w900),
+          ),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(
+                  controller: labelCtrl,
+                  textCapitalization: TextCapitalization.characters,
+                  decoration: const InputDecoration(
+                    labelText: 'Judul Badge (Contoh: MOTIVASI / NOTE KERJA)',
+                    isDense: true,
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: teksCtrl,
+                  maxLines: 3,
+                  textCapitalization: TextCapitalization.sentences,
+                  decoration: const InputDecoration(
+                    labelText: 'Isi Kata Motivasi / Note Pekerjaan',
+                    isDense: true,
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: pinCtrl,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(
+                    labelText: 'PIN Host (Default: 1234)',
+                    isDense: true,
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+                const SizedBox(height: 6),
+                SwitchListTile(
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text(
+                    'Kunci akses edit setelah disimpan (Non-Host hanya baca)',
+                    style: TextStyle(fontSize: 11.5),
+                  ),
+                  value: kunciSetelahSimpan,
+                  activeColor: const Color(0xFF065F46),
+                  onChanged: (v) => setModal(() => kunciSetelahSimpan = v),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Batal'),
+            ),
+            ElevatedButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Simpan Banner'),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    if (simpan != true || !mounted) return;
+    final teksBaru = teksCtrl.text.trim();
+    final labelBaru = labelCtrl.text.trim();
+    final pinBaru = pinCtrl.text.trim();
+
+    setState(() {
+      if (teksBaru.isNotEmpty) _teksBanner = teksBaru;
+      if (labelBaru.isNotEmpty) _labelBanner = labelBaru.toUpperCase();
+      if (pinBaru.isNotEmpty) _pinHost = pinBaru;
+      _hostModeAktif = !kunciSetelahSimpan;
+    });
+    await _simpanBannerHost();
+
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          behavior: SnackBarBehavior.floating,
+          backgroundColor: const Color(0xFF065F46),
+          content: Text(
+            kunciSetelahSimpan
+                ? 'Banner disimpan & mode Host dikunci.'
+                : 'Banner Host berhasil diperbarui.',
+          ),
+        ),
+      );
+    }
+  }
+
+  Widget _buildWidgetJamBerdetik() {
+    final jamDetikStr = DateFormat('HH:mm:ss').format(_waktuSekarang);
+    final tanggalLengkap =
+        DateFormat('EEEE, dd MMM yyyy', 'id_ID').format(_waktuSekarang);
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      decoration: BoxDecoration(
+        color: const Color(0xFF042F2E),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: const Color(0xFFFACC15).withOpacity(0.55)),
+      ),
+      child: Row(
+        children: [
+          Container(
+            padding: const EdgeInsets.all(7),
+            decoration: BoxDecoration(
+              color: const Color(0xFFFACC15).withOpacity(0.18),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: const Icon(
+              Icons.schedule_rounded,
+              color: Color(0xFFFACC15),
+              size: 20,
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '$jamDetikStr WITA',
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 15,
+                    fontWeight: FontWeight.w900,
+                    letterSpacing: 0.6,
+                  ),
+                ),
+                Text(
+                  tanggalLengkap,
+                  style: const TextStyle(
+                    color: Color(0xFFA7F3D0),
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+            decoration: BoxDecoration(
+              color: Colors.white.withOpacity(0.1),
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: const Text(
+              'LIVE',
+              style: TextStyle(
+                color: Color(0xFFFEF08A),
+                fontSize: 10,
+                fontWeight: FontWeight.w900,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildBannerMotivasiHost() {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          colors: [Color(0xFF064E3B), Color(0xFF065F46), Color(0xFF042F2E)],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(0xFFFACC15), width: 1.3),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFFACC15),
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      _hostModeAktif
+                          ? Icons.verified_user_rounded
+                          : Icons.lock_rounded,
+                      size: 12,
+                      color: const Color(0xFF042F2E),
+                    ),
+                    const SizedBox(width: 4),
+                    Text(
+                      _hostModeAktif
+                          ? 'HOST • $_labelBanner'
+                          : 'TERKUNCI • $_labelBanner',
+                      style: const TextStyle(
+                        color: Color(0xFF042F2E),
+                        fontSize: 10,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const Spacer(),
+              InkWell(
+                borderRadius: BorderRadius.circular(8),
+                onTap: _dialogEditBannerHost,
+                child: Padding(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        _hostModeAktif
+                            ? Icons.edit_note_rounded
+                            : Icons.lock_open_rounded,
+                        color: const Color(0xFFFEF08A),
+                        size: 17,
+                      ),
+                      const SizedBox(width: 4),
+                      Text(
+                        _hostModeAktif ? 'Edit' : 'Buka Host',
+                        style: const TextStyle(
+                          color: Color(0xFFFEF08A),
+                          fontSize: 11,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(
+            '“$_teksBanner”',
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 13,
+              fontWeight: FontWeight.w700,
+              fontStyle: FontStyle.italic,
+              height: 1.35,
+            ),
+          ),
+        ],
+      ),
+    );
   }
     double _ambilShiKemarin(
     String jenis,
@@ -889,8 +1277,7 @@ class _CrashProgramScreenState extends State<CrashProgramScreen> {
 
     await _saveData(showSnack: true);
   }
-
-  Future<void> _bukaDialogPengaturan() async {
+    Future<void> _bukaDialogPengaturan() async {
     final unitCtrl = TextEditingController();
     final jenisCtrl = TextEditingController();
     String modalJenis = _activeKategori;
@@ -1178,7 +1565,7 @@ class _CrashProgramScreenState extends State<CrashProgramScreen> {
                               labelText: 'Pokok',
                               isDense: true,
                               border: OutlineInputBorder(),
-            ),
+                            ),
                           ),
                         ),
                       ],
@@ -1277,7 +1664,7 @@ class _CrashProgramScreenState extends State<CrashProgramScreen> {
         },
       ),
     );
-  }
+    }
     Future<void> _dialogKelolaKolom() async {
     final namaCtrl = TextEditingController();
     bool isNumericBaru = true;
@@ -1677,7 +2064,7 @@ class _CrashProgramScreenState extends State<CrashProgramScreen> {
           if (col.label.trim().toLowerCase() == 'tk') {
             buf.writeln('TK : $valTampil org');
           } else {
-            buf.writeln('${col.label} : $valTampil');
+            buf.writeln('${col.label} :$valTampil');
           }
         }
       });
@@ -1714,7 +2101,7 @@ class _CrashProgramScreenState extends State<CrashProgramScreen> {
         xls.TextCellValue('REKAP TOTAL CRASH PROGRAM PER JENIS PEKERJAAN'),
       ]);
       rekapSheet.appendRow([
-        xls.TextCellValue('Unit: $_unit | Tanggal: $tglLabel'),
+        xls.TextCellValue('Unit: $_unit \vert{} Tanggal:$tglLabel'),
       ]);
       rekapSheet.appendRow([]);
       rekapSheet.appendRow([
@@ -1762,7 +2149,7 @@ class _CrashProgramScreenState extends State<CrashProgramScreen> {
         final sheet = excel[safeSheet];
         sheet.appendRow([
           xls.TextCellValue(
-              'Rekap Per Blok - $jenis (Satuan: $satuan) - $tglLabel'),
+              'Rekap Per Blok - $jenis (Satuan: $satuan) -$tglLabel'),
         ]);
         sheet.appendRow([
           xls.TextCellValue('No'),
@@ -1819,7 +2206,7 @@ class _CrashProgramScreenState extends State<CrashProgramScreen> {
 
       await Share.shareXFiles(
         [XFile(file.path)],
-        text: 'Laporan Excel Crash Program ($_unit) - $tglLabel',
+        text: 'Laporan Excel Crash Program ($_unit) -$tglLabel',
       );
     } finally {
       if (mounted) setState(() => _isExporting = false);
@@ -2373,7 +2760,8 @@ class _CrashProgramScreenState extends State<CrashProgramScreen> {
       ],
     );
   }
-    @override
+
+  @override
   Widget build(BuildContext context) {
     final tglLabel = DateFormat('dd MMM yyyy', 'id_ID').format(_tanggal);
     final blokMap = _rekapPerBlok(_activeKategori);
@@ -2434,6 +2822,10 @@ class _CrashProgramScreenState extends State<CrashProgramScreen> {
           : ListView(
               padding: const EdgeInsets.fromLTRB(12, 12, 12, 88),
               children: [
+                _buildWidgetJamBerdetik(),
+                const SizedBox(height: 10),
+                _buildBannerMotivasiHost(),
+                const SizedBox(height: 10),
                 Card(
                   elevation: 1,
                   shape: RoundedRectangleBorder(
