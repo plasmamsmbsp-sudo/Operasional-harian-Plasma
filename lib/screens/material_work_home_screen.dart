@@ -1,14 +1,22 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:ui' as ui;
 import 'package:excel/excel.dart' as xls;
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:intl/intl.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 enum ModeSatuanBlok { ha, pokok, haDanPokok }
+
+enum PosterTemplateStyle {
+  executiveEmerald,
+  cleanScorecard,
+  highImpactBanner,
+}
 
 String modeSatuanBlokLabel(ModeSatuanBlok m) {
   switch (m) {
@@ -35,6 +43,17 @@ ModeSatuanBlok modeSatuanBlokFromStr(String? s) {
   }
 }
 
+String posterTemplateLabel(PosterTemplateStyle s) {
+  switch (s) {
+    case PosterTemplateStyle.executiveEmerald:
+      return '1. Executive Emerald';
+    case PosterTemplateStyle.cleanScorecard:
+      return '2. Clean Scorecard';
+    case PosterTemplateStyle.highImpactBanner:
+      return '3. High-Impact Banner';
+  }
+}
+
 class MaterialTambahanItem {
   final String id;
   final String nama;
@@ -58,6 +77,8 @@ class MaterialTambahanItem {
   double get totalPakai => pakaiShi > pakaiHi ? pakaiShi : (pakaiHi + pakaiShi);
   double get sisaMaterial =>
       (kebutuhanEfektif - totalPakai) < 0 ? 0 : (kebutuhanEfektif - totalPakai);
+  double get persenPakai =>
+      kebutuhanEfektif <= 0 ? 0 : ((totalPakai / kebutuhanEfektif) * 100);
 
   MaterialTambahanItem copyWith({
     String? nama,
@@ -315,6 +336,59 @@ class MasterJenisKerjaConfig {
             : const [],
       );
 }
+
+class CloudSyncConfig {
+  final String endpointUrl;
+  final String workspaceId;
+  final String hostName;
+  final String hostPin;
+  final bool lockedByHost;
+  final String lastSyncedAt;
+
+  const CloudSyncConfig({
+    this.endpointUrl = '',
+    this.workspaceId = 'KENCANA_OPS_MAIN',
+    this.hostName = 'Host Asisten',
+    this.hostPin = '1234',
+    this.lockedByHost = false,
+    this.lastSyncedAt = '',
+  });
+
+  CloudSyncConfig copyWith({
+    String? endpointUrl,
+    String? workspaceId,
+    String? hostName,
+    String? hostPin,
+    bool? lockedByHost,
+    String? lastSyncedAt,
+  }) =>
+      CloudSyncConfig(
+        endpointUrl: endpointUrl ?? this.endpointUrl,
+        workspaceId: workspaceId ?? this.workspaceId,
+        hostName: hostName ?? this.hostName,
+        hostPin: hostPin ?? this.hostPin,
+        lockedByHost: lockedByHost ?? this.lockedByHost,
+        lastSyncedAt: lastSyncedAt ?? this.lastSyncedAt,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'endpointUrl': endpointUrl,
+        'workspaceId': workspaceId,
+        'hostName': hostName,
+        'hostPin': hostPin,
+        'lockedByHost': lockedByHost,
+        'lastSyncedAt': lastSyncedAt,
+      };
+
+  factory CloudSyncConfig.fromJson(Map<String, dynamic> j) => CloudSyncConfig(
+        endpointUrl: (j['endpointUrl'] ?? '').toString(),
+        workspaceId: (j['workspaceId'] ?? 'KENCANA_OPS_MAIN').toString(),
+        hostName: (j['hostName'] ?? 'Host Asisten').toString(),
+        hostPin: (j['hostPin'] ?? '1234').toString(),
+        lockedByHost: j['lockedByHost'] == true,
+        lastSyncedAt: (j['lastSyncedAt'] ?? '').toString(),
+      );
+}
 class MaterialBlokItem {
   final String id;
   final String tanggal;
@@ -378,6 +452,8 @@ class MaterialBlokItem {
 
   bool get isPemupukan => pekerjaan.toLowerCase().contains('pupuk');
 
+  double get luasRencana => luasHa > 0 ? luasHa : planBlok;
+
   double get luasEfektif {
     if (luasHa > 0) return luasHa;
     if (sph > 0 && pokok > 0) return pokok / sph;
@@ -385,7 +461,7 @@ class MaterialBlokItem {
   }
 
   double get kebutuhanEfektif =>
-      kebutuhanMaterial > 0 ? kebutuhanMaterial : (planBlok * dosis);
+      kebutuhanMaterial > 0 ? kebutuhanMaterial : (luasRencana * dosis);
 
   double get totalPakaiMaterial => pakaiMaterialHi + pakaiMaterialShi;
 
@@ -393,6 +469,11 @@ class MaterialBlokItem {
       (kebutuhanEfektif - totalPakaiMaterial) < 0
           ? 0
           : (kebutuhanEfektif - totalPakaiMaterial);
+
+  double get persenMaterial {
+    if (kebutuhanEfektif <= 0) return 0;
+    return (totalPakaiMaterial / kebutuhanEfektif) * 100;
+  }
 
   double get sisaHa {
     if (isPemupukan) {
@@ -406,6 +487,17 @@ class MaterialBlokItem {
   }
 
   double get sisaPlan => sisaHa;
+
+  double get persenLuasan {
+    if (isPemupukan) {
+      final acuanHa = luasEfektif > 0 ? luasEfektif : planBlok;
+      if (acuanHa <= 0) return 0;
+      return (realisasiHaPupukShi / acuanHa) * 100;
+    }
+    final acuan = luasRencana > 0 ? luasRencana : planBlok;
+    if (acuan <= 0) return 0;
+    return (realisasiShi / acuan) * 100;
+  }
 
   double get persenVsPlan {
     final acuan = planBlok > 0 ? planBlok : luasEfektif;
@@ -508,11 +600,15 @@ class MaterialWorkHomeScreen extends StatefulWidget {
 }
 
 class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
-  static const String _storageKey = 'kencana_ops_material_work_v5';
+  static const String _storageKey = 'kencana_ops_material_work_v6';
 
   DateTime _tanggal = DateTime.now();
   DateTime _jamNow = DateTime.now();
   Timer? _timer;
+
+  final GlobalKey _posterKey = GlobalKey();
+  PosterTemplateStyle _posterStyle = PosterTemplateStyle.executiveEmerald;
+  String _posterJudulMode = 'auto'; // 'auto', 'chemis', 'pemupukan'
 
   String _afdeling = 'Plasma BSP';
   String _kemandoran = 'Kemandoran 1';
@@ -540,7 +636,11 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
   String _activePekerjaan = 'Chemis Gawangan';
   bool _isLoading = true;
   bool _isExporting = false;
+  bool _isSyncingCloud = false;
+  bool _isGeneratingPoster = false;
+  bool _isHostUnlocked = true;
 
+  CloudSyncConfig _cloudConfig = const CloudSyncConfig();
   Map<String, dynamic> _allByUnitDate = {};
   Map<String, MasterJenisKerjaConfig> _masterJenisKerja = {};
   List<MasterBlokKerja> _masterBlokKerja = [];
@@ -668,7 +768,62 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
   List<MaterialBlokItem> _listByPekerjaan(String pekerjaan) =>
       _items.where((e) => e.pekerjaan == pekerjaan).toList();
 
-  Map<String, double> _hitungKumulatifSebelumnya({
+  bool get _canEditData => !_cloudConfig.lockedByHost || _isHostUnlocked;
+
+  Future<bool> _pastikanBolehUbah({String aksi = 'mengubah data'}) async {
+    if (_canEditData) return true;
+    final pinCtrl = TextEditingController();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Terkunci oleh Host',
+            style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w900)),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Data dikunci oleh ${_cloudConfig.hostName}. Masukkan PIN Host untuk $aksi:',
+              style: const TextStyle(fontSize: 12),
+            ),
+            const SizedBox(height: 8),
+            TextField(
+              controller: pinCtrl,
+              obscureText: true,
+              keyboardType: TextInputType.number,
+              decoration: const InputDecoration(
+                labelText: 'PIN Host',
+                isDense: true,
+                border: OutlineInputBorder(),
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Batal')),
+          ElevatedButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Buka Kunci')),
+        ],
+      ),
+    );
+    if (ok == true && pinCtrl.text.trim() == _cloudConfig.hostPin.trim()) {
+      setState(() => _isHostUnlocked = true);
+      return true;
+    }
+    if (ok == true && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          backgroundColor: Colors.red,
+          content: Text('PIN Host salah.'),
+        ),
+      );
+    }
+    return false;
+  }
+    Map<String, double> _hitungKumulatifSebelumnya({
     required String pekerjaan,
     required String blok,
     String? namaMat,
@@ -727,7 +882,8 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
       'pakaiMat': prevPakaiMat,
     };
   }
-    void _sinkronkanDariRealisasiHi({
+
+  void _sinkronkanDariRealisasiHi({
     required String pekerjaan,
     required String blok,
     required ModeSatuanBlok modeSatuan,
@@ -809,7 +965,225 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
     }
   }
 
-  Map<String, double> _ringkasanPekerjaan(String pekerjaan) {
+  Future<void> _lanjutkanLaporanKeTanggalBerikutnya() async {
+    if (!await _pastikanBolehUbah(aksi: 'melanjutkan ke tanggal berikutnya')) {
+      return;
+    }
+    await _saveData(showSnack: false);
+    final nextDate = _tanggal.add(const Duration(days: 1));
+    final nextKey = '$_afdeling|${_tglKey(nextDate)}';
+    final nextTglStr = DateFormat('dd-MM-yyyy').format(nextDate);
+
+    final existingNextRaw = _allByUnitDate[nextKey];
+    final existingNext = (existingNextRaw is List)
+        ? existingNextRaw
+            .whereType()
+            .map((e) =>
+                MaterialBlokItem.fromJson(Map<String, dynamic>.from(e)))
+            .toList()
+        : <MaterialBlokItem>[];
+
+    final mapNextByKey = <String, MaterialBlokItem>{
+      for (final x in existingNext) '${x.pekerjaan}|${x.blok.toUpperCase()}': x,
+    };
+
+    for (final src in _items) {
+      final k = '${src.pekerjaan}|${src.blok.toUpperCase()}';
+      final nextMatTamb = src.materialTambahan
+          .map((m) => m.copyWith(
+                pakaiHi: 0,
+                pakaiShi: m.totalPakai,
+              ))
+          .toList();
+
+      final carried = MaterialBlokItem(
+        id: '${src.pekerjaan}_${src.blok}_${nextDate.millisecondsSinceEpoch}',
+        tanggal: nextTglStr,
+        afdeling: src.afdeling,
+        kemandoran: src.kemandoran,
+        pekerjaan: src.pekerjaan,
+        blok: src.blok,
+        modeSatuan: src.modeSatuan,
+        luasHa: src.luasHa,
+        pokok: src.pokok,
+        sph: src.sph,
+        planBlok: src.planBlok,
+        satuanPlan: src.satuanPlan,
+        realisasiHi: 0,
+        realisasiShi: src.realisasiShi,
+        realisasiHiKg: 0,
+        realisasiShiKg: src.realisasiShiKg,
+        realisasiPokokHi: 0,
+        realisasiPokokShi: src.realisasiPokokShi,
+        realisasiHaPupukHi: 0,
+        realisasiHaPupukShi: src.realisasiHaPupukShi,
+        namaMaterial: src.namaMaterial,
+        satuanMaterial: src.satuanMaterial,
+        dosis: src.dosis,
+        kebutuhanMaterial: src.kebutuhanEfektif,
+        pakaiMaterialHi: 0,
+        pakaiMaterialShi: src.totalPakaiMaterial,
+        materialTambahan: nextMatTamb,
+        extraValues: src.extraValues,
+      );
+
+      if (!mapNextByKey.containsKey(k)) {
+        mapNextByKey[k] = carried;
+      }
+    }
+
+    _allByUnitDate[nextKey] =
+        mapNextByKey.values.map((e) => e.toJson()).toList();
+    setState(() {
+      _tanggal = nextDate;
+      _items = mapNextByKey.values.toList();
+    });
+    await _saveData(showSnack: false);
+
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          behavior: SnackBarBehavior.floating,
+          backgroundColor: const Color(0xFF065F46),
+          content: Text(
+              'Laporan tersinkronisasi ke $nextTglStr (${_items.length} blok).'),
+        ),
+      );
+    }
+  }
+
+  Future<void> _sinkronkanKeCloud({bool pullFirst = false}) async {
+    final url = _cloudConfig.endpointUrl.trim();
+    if (url.isEmpty) {
+      await _dialogCloudDanKunciHost();
+      return;
+    }
+    if (_isSyncingCloud) return;
+    setState(() => _isSyncingCloud = true);
+
+    try {
+      await _saveData(showSnack: false);
+      final client = HttpClient()..connectionTimeout = const Duration(seconds: 12);
+      final uri = Uri.parse(url);
+
+      if (pullFirst) {
+        final getUri = uri.replace(queryParameters: {
+          ...uri.queryParameters,
+          'workspaceId': _cloudConfig.workspaceId,
+          'afdeling': _afdeling,
+        });
+        final req = await client.getUrl(getUri);
+        final res = await req.close();
+        final body = await res.transform(utf8.decoder).join();
+        if (res.statusCode >= 200 && res.statusCode < 300 && body.isNotEmpty) {
+          final decoded = jsonDecode(body);
+          final payload = (decoded is Map && decoded['data'] is Map)
+              ? Map<String, dynamic>.from(decoded['data'] as Map)
+              : (decoded is Map ? Map<String, dynamic>.from(decoded) : null);
+
+          if (payload != null) {
+            final remoteLocked = payload['lockedByHost'] == true;
+            if (remoteLocked && !_canEditData) {
+              if (mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    backgroundColor: Colors.orange,
+                    content: Text(
+                        'Workspace dikunci Host di Cloud. Buka kunci PIN Host untuk menimpa data lokal.'),
+                  ),
+                );
+              }
+              return;
+            }
+            if (payload['byUnitDate'] is Map) {
+              _allByUnitDate.addAll(
+                  Map<String, dynamic>.from(payload['byUnitDate'] as Map));
+            }
+            if (payload['masterBlokKerja'] is List) {
+              _masterBlokKerja = (payload['masterBlokKerja'] as List)
+                  .whereType()
+                  .map((e) =>
+                      MasterBlokKerja.fromJson(Map<String, dynamic>.from(e)))
+                  .toList();
+            }
+            _cloudConfig = _cloudConfig.copyWith(
+              lockedByHost: remoteLocked,
+              hostName: (payload['hostName'] ?? _cloudConfig.hostName).toString(),
+              lastSyncedAt: DateFormat('dd-MM-yyyy HH:mm').format(DateTime.now()),
+            );
+            final listRaw = _allByUnitDate['$_afdeling|${_tglKey()}'];
+            if (listRaw is List) {
+              _items = listRaw
+                  .whereType()
+                  .map((e) =>
+                      MaterialBlokItem.fromJson(Map<String, dynamic>.from(e)))
+                  .toList();
+            }
+            await _saveData(showSnack: false);
+            if (mounted) {
+              setState(() {});
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(
+                  backgroundColor: Color(0xFF065F46),
+                  content: Text('Data berhasil ditarik & disinkronkan dari Cloud.'),
+                ),
+              );
+            }
+            return;
+          }
+        }
+      }
+
+      final pushPayload = {
+        'workspaceId': _cloudConfig.workspaceId,
+        'afdeling': _afdeling,
+        'tanggal': _tglKey(),
+        'hostName': _cloudConfig.hostName,
+        'lockedByHost': _cloudConfig.lockedByHost,
+        'syncedAt': DateTime.now().toIso8601String(),
+        'masterJenisKerja':
+            _masterJenisKerja.map((k, v) => MapEntry(k, v.toJson())),
+        'masterBlokKerja': _masterBlokKerja.map((e) => e.toJson()).toList(),
+        'byUnitDate': _allByUnitDate,
+      };
+
+      final req = await client.postUrl(uri);
+      req.headers.contentType = ContentType.json;
+      req.add(utf8.encode(jsonEncode(pushPayload)));
+      final res = await req.close();
+      await res.drain();
+
+      if (res.statusCode >= 200 && res.statusCode < 300) {
+        _cloudConfig = _cloudConfig.copyWith(
+          lastSyncedAt: DateFormat('dd-MM-yyyy HH:mm').format(DateTime.now()),
+        );
+        await _saveData(showSnack: false);
+        if (mounted) {
+          setState(() {});
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              backgroundColor: Color(0xFF065F46),
+              content: Text('Data tersinkronisasi ke Cloud.'),
+            ),
+          );
+        }
+      } else {
+        throw Exception('HTTP ${res.statusCode}');
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            backgroundColor: Colors.red,
+            content: Text('Gagal sinkron Cloud: $e'),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isSyncingCloud = false);
+    }
+  }
+    Map<String, double> _ringkasanPekerjaan(String pekerjaan) {
     final rows = _listByPekerjaan(pekerjaan);
     double luas = 0,
         pokok = 0,
@@ -848,9 +1222,12 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
     }
 
     final isPupuk = pekerjaan.toLowerCase().contains('pupuk');
-    final acuan = plan > 0 ? plan : luas;
-    final capai = isPupuk ? shiKg : shi;
-    final pct = acuan > 0 ? ((capai / acuan) * 100) : 0.0;
+    final acuanLuas = luas > 0 ? luas : plan;
+    final capaiLuas = isPupuk ? haPupukShi : shi;
+    final pctLuas = acuanLuas > 0 ? ((capaiLuas / acuanLuas) * 100) : 0.0;
+
+    final totalPakaiMat = pakaiHi + pakaiShi;
+    final pctMat = keb > 0 ? ((totalPakaiMat / keb) * 100) : 0.0;
 
     return {
       'luas': luas,
@@ -868,9 +1245,11 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
       'kebutuhan': keb,
       'pakaiHi': pakaiHi,
       'pakaiShi': pakaiShi,
-      'totalPakai': pakaiHi + pakaiShi,
+      'totalPakai': totalPakaiMat,
       'sisaMaterial': sisaMat,
-      'persen': pct,
+      'persenLuas': pctLuas,
+      'persenMaterial': pctMat,
+      'persen': pctLuas,
     };
   }
 
@@ -884,6 +1263,11 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
 
       if (raw != null && raw.isNotEmpty) {
         final root = jsonDecode(raw) as Map<String, dynamic>;
+        if (root['cloudConfig'] is Map) {
+          _cloudConfig = CloudSyncConfig.fromJson(
+              Map<String, dynamic>.from(root['cloudConfig'] as Map));
+          _isHostUnlocked = !_cloudConfig.lockedByHost;
+        }
         if (root['afdelingList'] is List) {
           final aList = (root['afdelingList'] as List)
               .map((e) => e.toString().trim())
@@ -942,7 +1326,7 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
         if (root['byUnitDate'] is Map) {
           _allByUnitDate =
               Map<String, dynamic>.from(root['byUnitDate'] as Map);
-          final keyUD = '$_afdeling|${_tglKey()}';
+          final keyUD = '$_afdeling\vert{}${_tglKey()}';
           final listRaw = _allByUnitDate[keyUD];
           if (listRaw is List) {
             _items = listRaw
@@ -960,10 +1344,11 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
 
   Future<void> _saveData({bool showSnack = false}) async {
     final prefs = await SharedPreferences.getInstance();
-    _allByUnitDate['$_afdeling|${_tglKey()}'] =
+    _allByUnitDate['$_afdeling\vert{}${_tglKey()}'] =
         _items.map((e) => e.toJson()).toList();
 
     final root = <String, dynamic>{
+      'cloudConfig': _cloudConfig.toJson(),
       'afdeling': _afdeling,
       'kemandoran': _kemandoran,
       'afdelingList': _afdelingList,
@@ -986,7 +1371,118 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
       );
     }
   }
+    Future<void> _dialogCloudDanKunciHost() async {
+    final urlCtrl = TextEditingController(text: _cloudConfig.endpointUrl);
+    final wsCtrl = TextEditingController(text: _cloudConfig.workspaceId);
+    final hostNameCtrl = TextEditingController(text: _cloudConfig.hostName);
+    final pinCtrl = TextEditingController(text: _cloudConfig.hostPin);
+    bool lockAktif = _cloudConfig.lockedByHost;
+
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (innerCtx, setModal) => AlertDialog(
+          title: const Text('Sinkronisasi Cloud & Kunci Host',
+              style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w900)),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(
+                  controller: urlCtrl,
+                  decoration: const InputDecoration(
+                    labelText: 'Endpoint URL Cloud (HTTPS)',
+                    isDense: true,
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: wsCtrl,
+                  decoration: const InputDecoration(
+                    labelText: 'ID Workspace / Kebun',
+                    isDense: true,
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: hostNameCtrl,
+                  decoration: const InputDecoration(
+                    labelText: 'Nama Host',
+                    isDense: true,
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: pinCtrl,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(
+                    labelText: 'PIN Host (Kunci Edit)',
+                    isDense: true,
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+                const SizedBox(height: 6),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Kunci Data oleh Host',
+                      style:
+                          TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold)),
+                  subtitle: Text(
+                    lockAktif
+                        ? 'Perubahan data/master memerlukan PIN Host'
+                        : 'Mode terbuka untuk tim lapangan',
+                    style: const TextStyle(fontSize: 11),
+                  ),
+                  value: lockAktif,
+                  onChanged: (v) => setModal(() => lockAktif = v),
+                ),
+                if (_cloudConfig.lastSyncedAt.isNotEmpty)
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      'Terakhir sinkron: ${_cloudConfig.lastSyncedAt}',
+                      style:
+                          const TextStyle(fontSize: 11, color: Colors.black54),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: const Text('Batal')),
+            ElevatedButton(
+                onPressed: () => Navigator.pop(ctx, true),
+                child: const Text('Simpan')),
+          ],
+        ),
+      ),
+    );
+
+    if (ok != true) return;
+    setState(() {
+      _cloudConfig = _cloudConfig.copyWith(
+        endpointUrl: urlCtrl.text.trim(),
+        workspaceId:
+            wsCtrl.text.trim().isEmpty ? 'KENCANA_OPS_MAIN' : wsCtrl.text.trim(),
+        hostName: hostNameCtrl.text.trim().isEmpty
+            ? 'Host Asisten'
+            : hostNameCtrl.text.trim(),
+        hostPin: pinCtrl.text.trim().isEmpty ? '1234' : pinCtrl.text.trim(),
+        lockedByHost: lockAktif,
+      );
+      _isHostUnlocked = !lockAktif;
+    });
+    await _saveData(showSnack: true);
+    }
     Future<void> _dialogMasterPerJenisKerja() async {
+    if (!await _pastikanBolehUbah(aksi: 'mengubah master jenis kerja')) {
+      return;
+    }
     String pekDipilih = _activePekerjaan;
     String kemDipilih = _kemandoranList.contains(_kemandoran)
         ? _kemandoran
@@ -1508,6 +2004,11 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
     Future<void> _dialogFormBlokMenyesuaikanMaster({
     MaterialBlokItem? existing,
   }) async {
+    if (!await _pastikanBolehUbah(
+        aksi: existing == null ? 'menambah realisasi' : 'mengedit realisasi')) {
+      return;
+    }
+
     String pek = existing?.pekerjaan ?? _activePekerjaan;
     bool isPupuk = pek.toLowerCase().contains('pupuk');
 
@@ -1712,7 +2213,8 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
         sinkronOtomatis();
       });
     }
-          final saved = await showDialog<bool>(
+
+    final saved = await showDialog<bool>(
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (innerCtx, setModal) {
@@ -1897,7 +2399,8 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
                                 decimal: true),
                             onChanged: (_) => setModal(sinkronOtomatis),
                             decoration: InputDecoration(
-                              labelText: 'Isi Realisasi HI (${satuanRenCtrl.text})',
+                              labelText:
+                                  'Isi Realisasi HI (${satuanRenCtrl.text})',
                               isDense: true,
                               border: const OutlineInputBorder(),
                             ),
@@ -1909,7 +2412,8 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
                             controller: shiCtrl,
                             readOnly: true,
                             decoration: InputDecoration(
-                              labelText: 'SHI Otomatis (${satuanRenCtrl.text})',
+                              labelText:
+                                  'SHI Otomatis (${satuanRenCtrl.text})',
                               isDense: true,
                               border: const OutlineInputBorder(),
                             ),
@@ -1982,7 +2486,7 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
                         Expanded(
                           child: TextField(
                             controller: hiHaPupukCtrl,
-                            keyboardType: const TextInputType.numberWithOptions(
+            keyboardType: const TextInputType.numberWithOptions(
                                 decimal: true),
                             onChanged: (_) => setModal(sinkronOtomatis),
                             decoration: const InputDecoration(
@@ -2055,7 +2559,7 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
                               ],
                             ),
                             Text(
-                              'Keb: ${_fmtNum(m.kebutuhanEfektif)} ${m.satuan} | Pakai HI: ${_fmtNum(m.pakaiHi)} ${m.satuan} | SHI: ${_fmtNum(m.pakaiShi)} ${m.satuan} | Sisa: ${_fmtNum(m.sisaMaterial)} ${m.satuan}',
+                              'Keb: ${_fmtNum(m.kebutuhanEfektif)} ${m.satuan} | HI/SHI: ${_fmtNum(m.pakaiHi)} / ${_fmtNum(m.pakaiShi)} ${m.satuan} | Sisa: ${_fmtNum(m.sisaMaterial)} ${m.satuan} (${_fmtNum(m.persenPakai, dec: 1)}%)',
                               style: const TextStyle(
                                   fontSize: 11, color: Color(0xFFB45309)),
                             ),
@@ -2148,7 +2652,15 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
 
     await _saveData(showSnack: true);
     }
-    String _susunLaporanHariIniWa() {
+    String _judulPosterOtomatis() {
+    if (_posterJudulMode == 'chemis') return 'MONITORING PEKERJAAN CHEMIS';
+    if (_posterJudulMode == 'pemupukan') return 'MONITORING PEMUPUKAN';
+    return _activePekerjaan.toLowerCase().contains('pupuk')
+        ? 'MONITORING PEMUPUKAN'
+        : 'MONITORING PEKERJAAN CHEMIS';
+  }
+
+  String _susunLaporanHariIniWa() {
     final tglGaris = DateFormat('dd-MM-yyyy').format(_tanggal);
     final rows = _listByPekerjaan(_activePekerjaan);
     final isPupuk = _activePekerjaan.toLowerCase().contains('pupuk');
@@ -2171,108 +2683,280 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
       if (isPupuk) {
         buf
           ..writeln(
-              '▪ *Blok : ${r.blok}* (${_fmtNum(r.luasEfektif)} Ha | ${_fmtInt(r.pokok)} Pokok)')
+              '▪ *Blok : ${r.blok}* (${_fmtNum(r.luasEfektif)} Ha \vert{}${_fmtInt(r.pokok)} Pokok)')
           ..writeln('  Rekomendasi : ${_fmtNum(r.planBlok)} Kg')
           ..writeln(
-              '  HI/SHI Kg   : ${_fmtNum(r.realisasiHiKg)} / ${_fmtNum(r.realisasiShiKg)} Kg')
+              '  HI/SHI Kg   : ${_fmtNum(r.realisasiHiKg)} /${_fmtNum(r.realisasiShiKg)} Kg')
           ..writeln(
-              '  HI/SHI Pokok: ${_fmtInt(r.realisasiPokokHi)} / ${_fmtInt(r.realisasiPokokShi)} Pokok')
+              '  HI/SHI Pokok: ${_fmtInt(r.realisasiPokokHi)} /${_fmtInt(r.realisasiPokokShi)} Pokok')
           ..writeln(
-              '  HI/SHI Ha   : ${_fmtNum(r.realisasiHaPupukHi)} / ${_fmtNum(r.realisasiHaPupukShi)} Ha')
+              '  HI/SHI Ha   : ${_fmtNum(r.realisasiHaPupukHi)} /${_fmtNum(r.realisasiHaPupukShi)} Ha')
           ..writeln('  Sisa Ha     : ${_fmtNum(r.sisaHa)} Ha');
       } else {
         buf
           ..writeln('▪ *Blok : ${r.blok}* (${modeSatuanBlokLabel(r.modeSatuan)})')
           ..writeln(
-              '  Rencana     : ${_fmtNum(r.planBlok)} ${r.satuanPlan}')
+              '  Luas Rencana: ${_fmtNum(r.luasRencana)} Ha | Plan: ${_fmtNum(r.planBlok)}${r.satuanPlan}')
           ..writeln(
-              '  Real HI/SHI : ${_fmtNum(r.realisasiHi)} / ${_fmtNum(r.realisasiShi)} ${r.satuanPlan}')
-          ..writeln('  Sisa Ha     : ${_fmtNum(r.sisaHa)} Ha');
+              '  Real HI/SHI : ${_fmtNum(r.realisasiHi)} / ${_fmtNum(r.realisasiShi)}${r.satuanPlan} (${_fmtNum(r.persenLuasan, dec: 1)}\%)') ..writeln('  Sisa Ha     :${_fmtNum(r.sisaHa)} Ha');
       }
 
       buf
         ..writeln('  *MATERIAL*')
         ..writeln(
-            '  1. ${r.namaMaterial} (Dosis ${_fmtNum(r.dosis)} ${r.satuanMaterial}) HI/SHI: ${_fmtNum(r.pakaiMaterialHi)} / ${_fmtNum(r.pakaiMaterialShi)} ${r.satuanMaterial} | Sisa: ${_fmtNum(r.sisaMaterial)} ${r.satuanMaterial}');
+            '  1. ${r.namaMaterial} (Keb ${_fmtNum(r.kebutuhanEfektif)}${r.satuanMaterial}) HI/SHI: ${_fmtNum(r.pakaiMaterialHi)} /${_fmtNum(r.pakaiMaterialShi)} ${r.satuanMaterial} \vert{} Sisa:${_fmtNum(r.sisaMaterial)} ${r.satuanMaterial} (${_fmtNum(r.persenMaterial, dec: 1)}%)');
 
       for (var i = 0; i < r.materialTambahan.length; i++) {
         final m = r.materialTambahan[i];
         buf.writeln(
-            '  ${i + 2}. ${m.nama} (Dosis ${_fmtNum(m.dosis)} ${m.satuan}) HI/SHI: ${_fmtNum(m.pakaiHi)} / ${_fmtNum(m.pakaiShi)} ${m.satuan} | Sisa: ${_fmtNum(m.sisaMaterial)} ${m.satuan}');
+            '  ${i + 2}.${m.nama} (Keb ${_fmtNum(m.kebutuhanEfektif)}${m.satuan}) HI/SHI: ${_fmtNum(m.pakaiHi)} /${_fmtNum(m.pakaiShi)} ${m.satuan} \vert{} Sisa:${_fmtNum(m.sisaMaterial)} ${m.satuan} (${_fmtNum(m.persenPakai, dec: 1)}%)');
       }
     }
 
     return buf.toString().trim();
   }
 
-  String _susunRekapShiVsPlanWa() {
+  String _susunLaporanTotalPerJenisKerjaWa() {
     final tglGaris = DateFormat('dd-MM-yyyy').format(_tanggal);
     final buf = StringBuffer()
-      ..writeln('*REKAP RENCANA, REALISASI SHI & SISA*')
+      ..writeln('*LAPORAN TOTAL PER JENIS KERJA*')
       ..writeln('Tanggal    : *$tglGaris*')
       ..writeln('Afdeling   : *$_afdeling*')
       ..writeln('══════════════════════════════');
 
     for (final p in _jenisPekerjaan) {
-      final rowsHari = _listByPekerjaan(p);
-      final ringHari = _ringkasanPekerjaan(p);
-      final planMaster = _masterBlokKerja
-          .where((m) => m.afdeling == _afdeling && m.pekerjaan == p)
-          .fold<double>(0, (sum, m) => sum + m.rencanaEfektif);
-      final planEfektif =
-          planMaster > 0 ? planMaster : (ringHari['plan'] ?? 0);
+      final rows = _listByPekerjaan(p);
+      final ring = _ringkasanPekerjaan(p);
       final isPupuk = p.toLowerCase().contains('pupuk');
+      final daftarBlok = rows.map((e) => e.blok).toSet().join(', ');
+      final hiUtama =
+          isPupuk ? (ring['hiKg'] ?? 0) : (ring['hi'] ?? 0);
       final shiUtama =
-          isPupuk ? (ringHari['shiKg'] ?? 0) : (ringHari['shi'] ?? 0);
-      final sisaUtama =
-          (planEfektif - shiUtama) < 0 ? 0.0 : (planEfektif - shiUtama);
-      final pct = planEfektif > 0 ? ((shiUtama / planEfektif) * 100) : 0.0;
+          isPupuk ? (ring['shiKg'] ?? 0) : (ring['shi'] ?? 0);
 
       buf
         ..writeln()
-        ..writeln('📌 *$p* (${_fmtNum(pct, dec: 1)}%)')
-        ..writeln('  • Rencana : ${_fmtNum(planEfektif)} (${rowsHari.length} blok)')
-        ..writeln('  • SHI     : ${_fmtNum(shiUtama)}')
-        ..writeln('  • Sisa    : ${_fmtNum(sisaUtama)}');
+        ..writeln('📌 *$p*')
+        ..writeln('  • Blok (${rows.length}) :${daftarBlok.isEmpty ? '-' : daftarBlok}')
+        ..writeln('  • Luasan Rencana : ${_fmtNum(ring['luas'] ?? 0)} Ha')
+        ..writeln('  • Keb. Material  : ${_fmtNum(ring['kebutuhan'] ?? 0)}')
+        ..writeln('  • HI / SHI Kerja : ${_fmtNum(hiUtama)} /${_fmtNum(shiUtama)}')
+        ..writeln('  • HI / SHI Mat   : ${_fmtNum(ring['pakaiHi'] ?? 0)} /${_fmtNum(ring['pakaiShi'] ?? 0)}')
+        ..writeln('  • Sisa Luas/Plan : ${_fmtNum(ring['sisaHa'] ?? 0)} Ha')
+        ..writeln('  • Sisa Material  : ${_fmtNum(ring['sisaMaterial'] ?? 0)}')
+        ..writeln('  • % Luasan       : ${_fmtNum(ring['persenLuas'] ?? 0, dec: 1)}\%') ..writeln('  • \% Material     :${_fmtNum(ring['persenMaterial'] ?? 0, dec: 1)}%');
     }
 
     return buf.toString().trim();
   }
 
-  String _susunPosterEleganWa() {
-    final tglGaris = DateFormat('dd-MM-yyyy').format(_tanggal);
-    final ring = _ringkasanPekerjaan(_activePekerjaan);
-    final rows = _listByPekerjaan(_activePekerjaan);
+  Future<void> _bagikanGambarPoster() async {
+    if (_isGeneratingPoster) return;
+    setState(() => _isGeneratingPoster = true);
+    try {
+      await Future.delayed(const Duration(milliseconds: 120));
+      final boundary = _posterKey.currentContext?.findRenderObject()
+          as RenderRepaintBoundary?;
+      if (boundary == null) return;
+      final ui.Image image = await boundary.toImage(pixelRatio: 2.5);
+      final byteData = await image.toByteData(format: ui.ImageByteFormat.png);
+      if (byteData == null) return;
+
+      final dir = await getTemporaryDirectory();
+      final tglStr = DateFormat('dd-MM-yyyy').format(_tanggal);
+      final file = File(
+          '${dir.path}/Poster_${_activePekerjaan.replaceAll(' ', '_')}_$tglStr.png');
+      await file.writeAsBytes(byteData.buffer.asUint8List(), flush: true);
+
+      if (mounted) {
+        await Share.shareXFiles(
+          [XFile(file.path)],
+          text: '${_judulPosterOtomatis()} • $_afdeling ($tglStr)',
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+              backgroundColor: Colors.red,
+              content: Text('Gagal membuat gambar poster: $e')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isGeneratingPoster = false);
+    }
+  }
+    Widget _buildPosterCanvas(List<MaterialBlokItem> rows, Map<String, double> ring) {
+    final tglStr = DateFormat('dd MMM yyyy', 'id_ID').format(_tanggal);
+    final judulPoster = _judulPosterOtomatis();
     final isPupuk = _activePekerjaan.toLowerCase().contains('pupuk');
 
-    final buf = StringBuffer()
-      ..writeln('╔══════════════════════════════╗')
-      ..writeln('   *KENCANA OPS • POSTER HARIAN*')
-      ..writeln('╚══════════════════════════════╝')
-      ..writeln('📅 Tanggal    : *$tglGaris*')
-      ..writeln('🌿 Afdeling   : *$_afdeling*')
-      ..writeln('👷 Kemandoran : *$_kemandoran*')
-      ..writeln('🛠️ Pekerjaan  : *$_activePekerjaan*')
-      ..writeln('──────────────────────────────')
-      ..writeln('📊 *CAPAIAN UTAMA*')
-      ..writeln(
-          isPupuk
-              ? '• HI / SHI Kg : *${_fmtNum(ring['hiKg'] ?? 0)} / ${_fmtNum(ring['shiKg'] ?? 0)} Kg*'
-              : '• HI / SHI    : *${_fmtNum(ring['hi'] ?? 0)} / ${_fmtNum(ring['shi'] ?? 0)}*')
-      ..writeln('• Sisa Ha     : *${_fmtNum(ring['sisaHa'] ?? 0)} Ha*')
-      ..writeln('• Capaian     : *${_fmtNum(ring['persen'] ?? 0, dec: 1)}%*')
-      ..writeln('──────────────────────────────');
+    Color bgColor;
+    Color headerColor;
+    Color accentColor;
+    Color textColor;
+    Color cardBg;
 
-    for (final r in rows) {
-      buf.writeln(
-          '▪ *${r.blok}* • Sisa ${_fmtNum(r.sisaHa)} Ha • ${_fmtNum(r.persenVsPlan, dec: 1)}%');
+    switch (_posterStyle) {
+      case PosterTemplateStyle.executiveEmerald:
+        bgColor = const Color(0xFF042F2E);
+        headerColor = const Color(0xFF064E3B);
+        accentColor = const Color(0xFFFACC15);
+        textColor = Colors.white;
+        cardBg = const Color(0xFF065F46).withOpacity(0.55);
+        break;
+      case PosterTemplateStyle.cleanScorecard:
+        bgColor = const Color(0xFFF8FAFC);
+        headerColor = const Color(0xFF0F172A);
+        accentColor = const Color(0xFF059669);
+        textColor = const Color(0xFF0F172A);
+        cardBg = Colors.white;
+        break;
+      case PosterTemplateStyle.highImpactBanner:
+        bgColor = const Color(0xFF111827);
+        headerColor = const Color(0xFFB45309);
+        accentColor = const Color(0xFF34D399);
+        textColor = Colors.white;
+        cardBg = const Color(0xFF1F2937);
+        break;
     }
 
-    buf
-      ..writeln('──────────────────────────────')
-      ..writeln('_Auto Sync Realisasi HI • Kencana Ops_');
-    return buf.toString().trim();
-  }
+    final hiUtama = isPupuk ? (ring['hiKg'] ?? 0) : (ring['hi'] ?? 0);
+    final shiUtama = isPupuk ? (ring['shiKg'] ?? 0) : (ring['shi'] ?? 0);
+
+    return RepaintBoundary(
+      key: _posterKey,
+      child: Container(
+        width: 380,
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: bgColor,
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: accentColor, width: 2),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: headerColor,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    judulPoster,
+                    style: TextStyle(
+                      color: accentColor,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w900,
+                      letterSpacing: 0.4,
+                    ),
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    '$_afdeling • $_kemandoran • $tglStr',
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 10),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: cardBg,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: accentColor.withOpacity(0.45)),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Rencana Luas: ${_fmtNum(ring['luas'] ?? 0)} Ha \vert{} Keb. Mat: ${_fmtNum(ring['kebutuhan'] ?? 0)}',
+                    style: TextStyle(
+                        color: textColor,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w800),
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    'HI / SHI: ${_fmtNum(hiUtama)} /${_fmtNum(shiUtama)} | Sisa Luas: ${_fmtNum(ring['sisaHa'] ?? 0)} Ha \vert{} Sisa Mat:${_fmtNum(ring['sisaMaterial'] ?? 0)}',
+                    style: TextStyle(
+                        color: textColor.withOpacity(0.92),
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w700),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    '% Realisasi Luas: ${_fmtNum(ring['persenLuas'] ?? 0, dec: 1)}\%  •  \% Material:${_fmtNum(ring['persenMaterial'] ?? 0, dec: 1)}%',
+                    style: TextStyle(
+                        color: accentColor,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w900),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 8),
+            ...rows.take(8).map((r) {
+              final rHi = isPupuk ? r.realisasiHiKg : r.realisasiHi;
+              final rShi = isPupuk ? r.realisasiShiKg : r.realisasiShi;
+              return Container(
+                margin: const EdgeInsets.only(bottom: 6),
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: cardBg,
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Blok ${r.blok} • Rencana ${_fmtNum(r.luasRencana)} Ha | Keb Mat ${_fmtNum(r.kebutuhanEfektif)}${r.satuanMaterial}',
+                      style: TextStyle(
+                          color: textColor,
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w800),
+                    ),
+                    Text(
+                      'HI/SHI: ${_fmtNum(rHi)} / ${_fmtNum(rShi)} \vert{} Sisa Luas:${_fmtNum(r.sisaHa)} Ha | Sisa Mat: ${_fmtNum(r.sisaMaterial)}${r.satuanMaterial}',
+                      style: TextStyle(
+                          color: textColor.withOpacity(0.88), fontSize: 10),
+                    ),
+                    Text(
+                      '% Luas: ${_fmtNum(r.persenLuasan, dec: 1)}\%  •  \% Mat:${_fmtNum(r.persenMaterial, dec: 1)}%',
+                      style: TextStyle(
+                          color: accentColor,
+                          fontSize: 10,
+                          fontWeight: FontWeight.bold),
+                    ),
+                  ],
+                ),
+              );
+            }),
+            const SizedBox(height: 4),
+            Text(
+              'Kencana Ops • ${_cloudConfig.lockedByHost ? "Host Locked" : "Cloud Sync Ready"}',
+              style: TextStyle(
+                  color: textColor.withOpacity(0.75),
+                  fontSize: 9.5,
+                  fontStyle: FontStyle.italic),
+            ),
+          ],
+        ),
+      ),
+    );
+    }
     Future<void> _exportExcelProfesional() async {
     if (_isExporting) return;
     await _saveData(showSnack: false);
@@ -2293,54 +2977,45 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
       final tglStr = DateFormat('dd-MM-yyyy').format(_tanggal);
 
       sheetRekapJenis.appendRow([
-        xls.TextCellValue('REKAP TOTAL MASING-MASING JENIS KERJA'),
+        xls.TextCellValue('LAPORAN TOTAL PER JENIS KERJA'),
         xls.TextCellValue('Tanggal: $tglStr'),
         xls.TextCellValue('Afdeling: $_afdeling'),
         xls.TextCellValue('Kemandoran: $_kemandoran'),
       ]);
       sheetRekapJenis.appendRow([
         xls.TextCellValue('Jenis Pekerjaan'),
+        xls.TextCellValue('Daftar Blok'),
         xls.TextCellValue('Jumlah Blok'),
-        xls.TextCellValue('Luas (Ha)'),
-        xls.TextCellValue('Pokok'),
-        xls.TextCellValue('Rencana'),
+        xls.TextCellValue('Luasan Rencana (Ha)'),
+        xls.TextCellValue('Kebutuhan Material'),
         xls.TextCellValue('Realisasi HI'),
         xls.TextCellValue('Realisasi SHI'),
-        xls.TextCellValue('Sisa Ha'),
-        xls.TextCellValue('Pupuk HI (Kg)'),
-        xls.TextCellValue('Pupuk SHI (Kg)'),
-        xls.TextCellValue('Pokok HI'),
-        xls.TextCellValue('Pokok SHI'),
-        xls.TextCellValue('Ha Pupuk HI'),
-        xls.TextCellValue('Ha Pupuk SHI'),
-        xls.TextCellValue('Capaian (%)'),
         xls.TextCellValue('Mat Pakai HI'),
         xls.TextCellValue('Mat Pakai SHI'),
+        xls.TextCellValue('Sisa Luas (Ha)'),
         xls.TextCellValue('Sisa Material'),
+        xls.TextCellValue('% Luasan'),
+        xls.TextCellValue('% Material'),
       ]);
 
       for (final p in _jenisPekerjaan) {
         final rows = _listByPekerjaan(p);
         final ring = _ringkasanPekerjaan(p);
+        final blokGabung = rows.map((e) => e.blok).toSet().join(', ');
         sheetRekapJenis.appendRow([
           xls.TextCellValue(p),
+          xls.TextCellValue(blokGabung),
           xls.IntCellValue(rows.length),
           xls.DoubleCellValue(ring['luas'] ?? 0),
-          xls.IntCellValue((ring['pokok'] ?? 0).round()),
-          xls.DoubleCellValue(ring['plan'] ?? 0),
+          xls.DoubleCellValue(ring['kebutuhan'] ?? 0),
           xls.DoubleCellValue(ring['hi'] ?? 0),
           xls.DoubleCellValue(ring['shi'] ?? 0),
-          xls.DoubleCellValue(ring['sisaHa'] ?? 0),
-          xls.DoubleCellValue(ring['hiKg'] ?? 0),
-          xls.DoubleCellValue(ring['shiKg'] ?? 0),
-          xls.IntCellValue((ring['pokokHi'] ?? 0).round()),
-          xls.IntCellValue((ring['pokokShi'] ?? 0).round()),
-          xls.DoubleCellValue(ring['haPupukHi'] ?? 0),
-          xls.DoubleCellValue(ring['haPupukShi'] ?? 0),
-          xls.DoubleCellValue(ring['persen'] ?? 0),
           xls.DoubleCellValue(ring['pakaiHi'] ?? 0),
           xls.DoubleCellValue(ring['pakaiShi'] ?? 0),
+          xls.DoubleCellValue(ring['sisaHa'] ?? 0),
           xls.DoubleCellValue(ring['sisaMaterial'] ?? 0),
+          xls.DoubleCellValue(ring['persenLuas'] ?? 0),
+          xls.DoubleCellValue(ring['persenMaterial'] ?? 0),
         ]);
       }
 
@@ -2351,33 +3026,24 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
         xls.TextCellValue('Jenis Pekerjaan'),
         xls.TextCellValue('Blok'),
         xls.TextCellValue('Opsi Blok'),
-        xls.TextCellValue('Luas (Ha)'),
+        xls.TextCellValue('Luas Rencana (Ha)'),
         xls.TextCellValue('Pokok'),
         xls.TextCellValue('Rencana'),
         xls.TextCellValue('Satuan'),
         xls.TextCellValue('Realisasi HI'),
         xls.TextCellValue('Realisasi SHI'),
-        xls.TextCellValue('Sisa Ha'),
-        xls.TextCellValue('Pupuk HI (Kg)'),
-        xls.TextCellValue('Pupuk SHI (Kg)'),
-        xls.TextCellValue('Pokok HI'),
-        xls.TextCellValue('Pokok SHI'),
-        xls.TextCellValue('Ha Pupuk HI'),
-        xls.TextCellValue('Ha Pupuk SHI'),
+        xls.TextCellValue('Sisa Luas (Ha)'),
+        xls.TextCellValue('% Luasan'),
         xls.TextCellValue('Material Utama'),
         xls.TextCellValue('Dosis'),
-        xls.TextCellValue('Kebutuhan'),
+        xls.TextCellValue('Kebutuhan Material'),
         xls.TextCellValue('Pakai HI'),
         xls.TextCellValue('Pakai SHI'),
         xls.TextCellValue('Sisa Material'),
-        xls.TextCellValue('Material Tambahan'),
+        xls.TextCellValue('% Material'),
       ]);
 
       for (final r in _items) {
-        final matTambStr = r.materialTambahan
-            .map((m) =>
-                '${m.nama} (Dosis${_fmtNum(m.dosis)}, HI ${_fmtNum(m.pakaiHi)}, SHI${_fmtNum(m.pakaiShi)}, Sisa ${_fmtNum(m.sisaMaterial)}${m.satuan})')
-            .join(' | ');
         sheetPerHari.appendRow([
           xls.TextCellValue(r.tanggal.isNotEmpty ? r.tanggal : tglStr),
           xls.TextCellValue(r.afdeling),
@@ -2385,26 +3051,21 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
           xls.TextCellValue(r.pekerjaan),
           xls.TextCellValue(r.blok),
           xls.TextCellValue(modeSatuanBlokLabel(r.modeSatuan)),
-          xls.DoubleCellValue(r.luasEfektif),
+          xls.DoubleCellValue(r.luasRencana),
           xls.IntCellValue(r.pokok),
           xls.DoubleCellValue(r.planBlok),
           xls.TextCellValue(r.satuanPlan),
           xls.DoubleCellValue(r.realisasiHi),
           xls.DoubleCellValue(r.realisasiShi),
           xls.DoubleCellValue(r.sisaHa),
-          xls.DoubleCellValue(r.realisasiHiKg),
-          xls.DoubleCellValue(r.realisasiShiKg),
-          xls.IntCellValue(r.realisasiPokokHi),
-          xls.IntCellValue(r.realisasiPokokShi),
-          xls.DoubleCellValue(r.realisasiHaPupukHi),
-          xls.DoubleCellValue(r.realisasiHaPupukShi),
+          xls.DoubleCellValue(r.persenLuasan),
           xls.TextCellValue(r.namaMaterial),
           xls.DoubleCellValue(r.dosis),
           xls.DoubleCellValue(r.kebutuhanEfektif),
           xls.DoubleCellValue(r.pakaiMaterialHi),
           xls.DoubleCellValue(r.pakaiMaterialShi),
           xls.DoubleCellValue(r.sisaMaterial),
-          xls.TextCellValue(matTambStr),
+          xls.DoubleCellValue(r.persenMaterial),
         ]);
       }
 
@@ -2424,7 +3085,7 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
       for (final m in _masterBlokKerja) {
         final listMatStr = m.materialList
             .map((x) =>
-                '${x.nama}:${_fmtNum(x.dosis)} ${x.satuan}/${x.basisDosis}')
+                '${x.nama}: ${_fmtNum(x.dosis)} ${x.satuan}/${x.basisDosis}')
             .join(' | ');
         sheetMasterKerja.appendRow([
           xls.TextCellValue(m.afdeling),
@@ -2452,7 +3113,7 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
         await Share.shareXFiles(
           [XFile(file.path)],
           text:
-              'Rekapan Excel Harian & Rekap Total Jenis Kerja ($_afdeling -$tglStr)',
+              'Rekapan Excel Harian & Rekap Total Jenis Kerja ($_afdeling - $tglStr)',
         );
       }
     } catch (e) {
@@ -2466,8 +3127,9 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
     } finally {
       if (mounted) setState(() => _isExporting = false);
     }
-    }
-    Future<void> _tampilkanSheetLaporanWa() async {
+  }
+
+  Future<void> _tampilkanSheetLaporanWa() async {
     await _saveData(showSnack: false);
     if (!mounted) return;
     String tabAktif = 'hari_ini';
@@ -2481,120 +3143,216 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
       ),
       builder: (ctx) => StatefulBuilder(
         builder: (innerCtx, setModal) {
+          final rowsAktif = _listByPekerjaan(_activePekerjaan);
+          final ringAktif = _ringkasanPekerjaan(_activePekerjaan);
           final teks = tabAktif == 'hari_ini'
               ? _susunLaporanHariIniWa()
-              : (tabAktif == 'shi_plan'
-                  ? _susunRekapShiVsPlanWa()
-                  : _susunPosterEleganWa());
+              : _susunLaporanTotalPerJenisKerjaWa();
 
           return SafeArea(
             child: Padding(
               padding: const EdgeInsets.fromLTRB(16, 14, 16, 18),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text(
-                    'Laporan WA, Rekap SHI vs Plan & Poster',
-                    style: TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w900,
-                        color: Color(0xFF064E3B)),
-                  ),
-                  const SizedBox(height: 10),
-                  SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: Row(
-                      children: [
-                        ChoiceChip(
-                          label: const Text('Laporan Hari Ini'),
-                          selected: tabAktif == 'hari_ini',
-                          selectedColor: const Color(0xFF065F46),
-                          labelStyle: TextStyle(
-                              color: tabAktif == 'hari_ini'
-                                  ? Colors.white
-                                  : Colors.black87,
-                              fontSize: 11.5,
-                              fontWeight: FontWeight.bold),
-                          onSelected: (_) =>
-                              setModal(() => tabAktif = 'hari_ini'),
-                        ),
-                        const SizedBox(width: 8),
-                        ChoiceChip(
-                          label: const Text('Rekap SHI vs Plan'),
-                          selected: tabAktif == 'shi_plan',
-                          selectedColor: const Color(0xFF065F46),
-                          labelStyle: TextStyle(
-                              color: tabAktif == 'shi_plan'
-                                  ? Colors.white
-                                  : Colors.black87,
-                              fontSize: 11.5,
-                              fontWeight: FontWeight.bold),
-                          onSelected: (_) =>
-                              setModal(() => tabAktif = 'shi_plan'),
-                        ),
-                        const SizedBox(width: 8),
-                        ChoiceChip(
-                          label: const Text('Poster Elegan'),
-                          selected: tabAktif == 'poster',
-                          selectedColor: const Color(0xFF065F46),
-                          labelStyle: TextStyle(
-                              color: tabAktif == 'poster'
-                                  ? Colors.white
-                                  : Colors.black87,
-                              fontSize: 11.5,
-                              fontWeight: FontWeight.bold),
-                          onSelected: (_) =>
-                              setModal(() => tabAktif = 'poster'),
-                        ),
-                      ],
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Laporan Harian, Total Jenis Kerja & Poster Gambar',
+                      style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w900,
+                          color: Color(0xFF064E3B)),
                     ),
-                  ),
-                  const SizedBox(height: 10),
-                  Container(
-                    constraints: const BoxConstraints(maxHeight: 300),
-                    width: double.infinity,
-                    padding: const EdgeInsets.all(10),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFF8FAFC),
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: const Color(0xFFCBD5E1)),
-                    ),
-                    child: SingleChildScrollView(
-                      child: SelectableText(
-                        teks,
-                        style: const TextStyle(fontSize: 11.5, height: 1.35),
+                    const SizedBox(height: 10),
+                    SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(
+                        children: [
+                          ChoiceChip(
+                            label: const Text('Laporan Harian'),
+                            selected: tabAktif == 'hari_ini',
+                            selectedColor: const Color(0xFF065F46),
+                            labelStyle: TextStyle(
+                                color: tabAktif == 'hari_ini'
+                                    ? Colors.white
+                                    : Colors.black87,
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.bold),
+                            onSelected: (_) =>
+                                setModal(() => tabAktif = 'hari_ini'),
+                          ),
+                          const SizedBox(width: 8),
+                          ChoiceChip(
+                            label: const Text('Total per Jenis Kerja'),
+                            selected: tabAktif == 'total_jenis',
+                            selectedColor: const Color(0xFF065F46),
+                            labelStyle: TextStyle(
+                                color: tabAktif == 'total_jenis'
+                                    ? Colors.white
+                                    : Colors.black87,
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.bold),
+                            onSelected: (_) =>
+                                setModal(() => tabAktif = 'total_jenis'),
+                          ),
+                          const SizedBox(width: 8),
+                          ChoiceChip(
+                            label: const Text('Poster Gambar (3 Template)'),
+                            selected: tabAktif == 'poster_img',
+                            selectedColor: const Color(0xFF065F46),
+                            labelStyle: TextStyle(
+                                color: tabAktif == 'poster_img'
+                                    ? Colors.white
+                                    : Colors.black87,
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.bold),
+                            onSelected: (_) =>
+                                setModal(() => tabAktif = 'poster_img'),
+                          ),
+                        ],
                       ),
                     ),
-                  ),
-                  const SizedBox(height: 12),
-                  SizedBox(
-                    width: double.infinity,
-                    child: ElevatedButton.icon(
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: const Color(0xFF059669),
-                        foregroundColor: Colors.white,
-                        padding: const EdgeInsets.symmetric(vertical: 12),
-                        shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12)),
+                    const SizedBox(height: 10),
+                    if (tabAktif != 'poster_img') ...[
+                      Container(
+                        constraints: const BoxConstraints(maxHeight: 280),
+                        width: double.infinity,
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFF8FAFC),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: const Color(0xFFCBD5E1)),
+                        ),
+                        child: SingleChildScrollView(
+                          child: SelectableText(
+                            teks,
+                            style: const TextStyle(fontSize: 11.5, height: 1.35),
+                          ),
+                        ),
                       ),
-                      onPressed: () {
-                        Navigator.pop(ctx);
-                        Share.share(teks);
-                      },
-                      icon: const Icon(Icons.send, size: 18),
-                      label: const Text('Kirim Langsung ke Grup WA',
-                          style: TextStyle(fontWeight: FontWeight.bold)),
-                    ),
-                  ),
-                ],
+                      const SizedBox(height: 12),
+                      SizedBox(
+                        width: double.infinity,
+                        child: ElevatedButton.icon(
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: const Color(0xFF059669),
+                            foregroundColor: Colors.white,
+                            padding: const EdgeInsets.symmetric(vertical: 12),
+                            shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(12)),
+                          ),
+                          onPressed: () {
+                            Navigator.pop(ctx);
+                            Share.share(teks);
+                          },
+                          icon: const Icon(Icons.send, size: 18),
+                          label: const Text('Kirim Langsung ke Grup WA',
+                              style: TextStyle(fontWeight: FontWeight.bold)),
+                        ),
+                      ),
+                    ] else ...[
+                      Row(
+                        children: [
+                          Expanded(
+                            child: DropdownButtonFormField<PosterTemplateStyle>(
+                              value: _posterStyle,
+                              isExpanded: true,
+                              decoration: const InputDecoration(
+                                labelText: 'Template Poster',
+                                isDense: true,
+                                border: OutlineInputBorder(),
+                              ),
+                              items: PosterTemplateStyle.values
+                                  .map((st) => DropdownMenuItem(
+                                        value: st,
+                                        child: Text(posterTemplateLabel(st),
+                                            overflow: TextOverflow.ellipsis,
+                                            style: const TextStyle(fontSize: 11.5)),
+                                      ))
+                                  .toList(),
+                              onChanged: (v) {
+                                if (v != null) {
+                                  setModal(() => _posterStyle = v);
+                                  setState(() => _posterStyle = v);
+                                }
+                              },
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: DropdownButtonFormField<String>(
+                              value: _posterJudulMode,
+                              isExpanded: true,
+                              decoration: const InputDecoration(
+                                labelText: 'Judul Poster',
+                                isDense: true,
+                                border: OutlineInputBorder(),
+                              ),
+                              items: const [
+                                DropdownMenuItem(
+                                    value: 'auto', child: Text('Otomatis')),
+                                DropdownMenuItem(
+                                    value: 'chemis',
+                                    child: Text('Monitoring Chemis')),
+                                DropdownMenuItem(
+                                    value: 'pemupukan',
+                                    child: Text('Monitoring Pemupukan')),
+                              ],
+                              onChanged: (v) {
+                                if (v != null) {
+                                  setModal(() => _posterJudulMode = v);
+                                  setState(() => _posterJudulMode = v);
+                                }
+                              },
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        child: _buildPosterCanvas(rowsAktif, ringAktif),
+                      ),
+                      const SizedBox(height: 12),
+                      SizedBox(
+                        width: double.infinity,
+                        child: ElevatedButton.icon(
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: const Color(0xFF065F46),
+                            foregroundColor: Colors.white,
+                            padding: const EdgeInsets.symmetric(vertical: 12),
+                            shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(12)),
+                          ),
+                          onPressed: _isGeneratingPoster
+                              ? null
+                              : () async {
+                                  await _bagikanGambarPoster();
+                                },
+                          icon: Icon(
+                              _isGeneratingPoster
+                                  ? Icons.hourglass_top
+                                  : Icons.image_rounded,
+                              size: 18),
+                          label: Text(
+                            _isGeneratingPoster
+                                ? 'Membuat Gambar...'
+                                : 'Bagikan Gambar Poster (PNG)',
+                            style: const TextStyle(fontWeight: FontWeight.bold),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
               ),
             ),
           );
         },
       ),
     );
-    }
+  }
     @override
   Widget build(BuildContext context) {
     final tglStr = DateFormat('dd MMM yyyy', 'id_ID').format(_tanggal);
@@ -2606,17 +3364,10 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
         _defaultSatuanMaterial[_activePekerjaan] ?? (isPupukAktif ? 'Kg' : 'L');
     final unitItems = <String>{..._afdelingList, _afdeling}.toList();
 
-    final rencanaMasterAktif = _masterBlokKerja
-        .where((m) => m.afdeling == _afdeling && m.pekerjaan == _activePekerjaan)
-        .fold<double>(0, (sum, m) => sum + m.rencanaEfektif);
-    final rencanaAcuanAktif =
-        rencanaMasterAktif > 0 ? rencanaMasterAktif : (ringAktif['plan'] ?? 0);
-    final shiAcuanAktif = isPupukAktif
-        ? (ringAktif['shiKg'] ?? 0)
-        : (ringAktif['shi'] ?? 0);
-    final sisaAcuanAktif = (rencanaAcuanAktif - shiAcuanAktif) < 0
-        ? 0.0
-        : (rencanaAcuanAktif - shiAcuanAktif);
+    final hiAcuanAktif =
+        isPupukAktif ? (ringAktif['hiKg'] ?? 0) : (ringAktif['hi'] ?? 0);
+    final shiAcuanAktif =
+        isPupukAktif ? (ringAktif['shiKg'] ?? 0) : (ringAktif['shi'] ?? 0);
 
     return Scaffold(
       backgroundColor: const Color(0xFFF8FAFC),
@@ -2628,11 +3379,23 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
           children: [
             Text('HOME MATERIAL & PERAWATAN',
                 style: TextStyle(fontSize: 15, fontWeight: FontWeight.w900)),
-            Text('Master Jenis Kerja, Auto HI->SHI & Excel',
+            Text('Multi-Tanggal, Cloud Sync, Kunci Host & Poster',
                 style: TextStyle(fontSize: 10.5, color: Color(0xFFA7F3D0))),
           ],
         ),
         actions: [
+          IconButton(
+            tooltip: 'Sinkronisasi Cloud & Kunci Host',
+            onPressed: _dialogCloudDanKunciHost,
+            icon: Icon(
+              _cloudConfig.lockedByHost
+                  ? Icons.lock_rounded
+                  : Icons.cloud_sync_rounded,
+              color: _cloudConfig.lockedByHost
+                  ? const Color(0xFFFACC15)
+                  : Colors.white,
+            ),
+          ),
           IconButton(
             tooltip: 'Master Jenis Kerja & Blok',
             onPressed: _dialogMasterPerJenisKerja,
@@ -2671,10 +3434,11 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
                               color: Colors.white,
                               fontSize: 14,
                               fontWeight: FontWeight.w900)),
-                      Text('$_afdeling • $_kemandoran • $tglStr',
+                      Text(
+                          '$_afdeling • $_kemandoran • $tglStr${_cloudConfig.lockedByHost ? " • LOCK" : ""}',
                           style: const TextStyle(
                               color: Color(0xFFA7F3D0),
-                              fontSize: 11,
+                              fontSize: 10.5,
                               fontWeight: FontWeight.w700)),
                     ],
                   ),
@@ -2713,6 +3477,22 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
                             ),
                             const SizedBox(width: 8),
                             Expanded(
+                              child: OutlinedButton.icon(
+                                onPressed: _lanjutkanLaporanKeTanggalBerikutnya,
+                                icon: const Icon(Icons.skip_next_rounded,
+                                    size: 16),
+                                label: const Text('Lanjut Besok',
+                                    style: TextStyle(
+                                        fontSize: 11.5,
+                                        fontWeight: FontWeight.bold)),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                        Row(
+                          children: [
+                            Expanded(
                               child: DropdownButtonFormField<String>(
                                 value: _afdeling,
                                 isExpanded: true,
@@ -2737,32 +3517,35 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
                                 },
                               ),
                             ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: DropdownButtonFormField<String>(
+                                value: _kemandoranList.contains(_kemandoran)
+                                    ? _kemandoran
+                                    : (_kemandoranList.isNotEmpty
+                                        ? _kemandoranList.first
+                                        : 'Kemandoran 1'),
+                                isExpanded: true,
+                                decoration: const InputDecoration(
+                                  labelText: 'Kemandoran',
+                                  isDense: true,
+                                  border: OutlineInputBorder(),
+                                ),
+                                items: _kemandoranList
+                                    .map((k) => DropdownMenuItem(
+                                        value: k,
+                                        child: Text(k,
+                                            style: const TextStyle(
+                                                fontSize: 12))))
+                                    .toList(),
+                                onChanged: (v) async {
+                                  if (v == null) return;
+                                  setState(() => _kemandoran = v);
+                                  await _saveData();
+                                },
+                              ),
+                            ),
                           ],
-                        ),
-                        const SizedBox(height: 8),
-                        DropdownButtonFormField<String>(
-                          value: _kemandoranList.contains(_kemandoran)
-                              ? _kemandoran
-                              : (_kemandoranList.isNotEmpty
-                                  ? _kemandoranList.first
-                                  : 'Kemandoran 1'),
-                          isExpanded: true,
-                          decoration: const InputDecoration(
-                            labelText: 'Kemandoran',
-                            isDense: true,
-                            border: OutlineInputBorder(),
-                          ),
-                          items: _kemandoranList
-                              .map((k) => DropdownMenuItem(
-                                  value: k,
-                                  child: Text(k,
-                                      style: const TextStyle(fontSize: 12))))
-                              .toList(),
-                          onChanged: (v) async {
-                            if (v == null) return;
-                            setState(() => _kemandoran = v);
-                            await _saveData();
-                          },
                         ),
                         const SizedBox(height: 10),
                         SingleChildScrollView(
@@ -2804,26 +3587,24 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text(
-                        'LAPORAN HARI INI & REKAP RENCANA VS SHI & SISA',
-                        style: TextStyle(
+                      Text(
+                        'LAPORAN TOTAL — $_activePekerjaan (${rowsAktif.length} Blok)',
+                        style: const TextStyle(
                             color: Color(0xFFFACC15),
                             fontSize: 11.5,
                             fontWeight: FontWeight.w900),
                       ),
-                      const SizedBox(height: 6),
+                      const SizedBox(height: 5),
                       Text(
-                        isPupukAktif
-                            ? 'Hari Ini: ${_fmtNum(ringAktif['hiKg'] ?? 0)} Kg | ${_fmtInt((ringAktif['pokokHi'] ?? 0).round())} Pkk | ${_fmtNum(ringAktif['haPupukHi'] ?? 0)} Ha'
-                            : 'Hari Ini: ${_fmtNum(ringAktif['hi'] ?? 0)} Ha | SHI: ${_fmtNum(ringAktif['shi'] ?? 0)} Ha | Sisa Ha: ${_fmtNum(ringAktif['sisaHa'] ?? 0)} Ha',
+                        'Luas Rencana: ${_fmtNum(ringAktif['luas'] ?? 0)} Ha | Keb. Mat: ${_fmtNum(ringAktif['kebutuhan'] ?? 0)} $satMatAktif',
                         style: const TextStyle(
                             color: Colors.white,
-                            fontSize: 11.5,
+                            fontSize: 11,
                             fontWeight: FontWeight.w700),
                       ),
                       const SizedBox(height: 3),
                       Text(
-                        'Rencana: ${_fmtNum(rencanaAcuanAktif)} | SHI: ${_fmtNum(shiAcuanAktif)} | Sisa: ${_fmtNum(sisaAcuanAktif)} (${_fmtNum(ringAktif['persen'] ?? 0, dec: 1)}%)',
+                        'HI / SHI: ${_fmtNum(hiAcuanAktif)} / ${_fmtNum(shiAcuanAktif)} | Sisa Luas: ${_fmtNum(ringAktif['sisaHa'] ?? 0)} Ha | Sisa Mat: ${_fmtNum(ringAktif['sisaMaterial'] ?? 0)} $satMatAktif',
                         style: const TextStyle(
                             color: Color(0xFFA7F3D0),
                             fontSize: 11,
@@ -2831,11 +3612,11 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
                       ),
                       const SizedBox(height: 3),
                       Text(
-                        'Material Pakai HI: ${_fmtNum(ringAktif['pakaiHi'] ?? 0)} $satMatAktif | SHI: ${_fmtNum(ringAktif['pakaiShi'] ?? 0)} $satMatAktif | Sisa Mat: ${_fmtNum(ringAktif['sisaMaterial'] ?? 0)} $satMatAktif',
+                        '% Luasan Realisasi: ${_fmtNum(ringAktif['persenLuas'] ?? 0, dec: 1)}%  |  % Material: ${_fmtNum(ringAktif['persenMaterial'] ?? 0, dec: 1)}%',
                         style: const TextStyle(
                             color: Color(0xFFFEF08A),
                             fontSize: 11,
-                            fontWeight: FontWeight.w700),
+                            fontWeight: FontWeight.w800),
                       ),
                     ],
                   ),
@@ -2850,7 +3631,7 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
                       border: Border.all(color: const Color(0xFFE2E8F0)),
                     ),
                     child: Text(
-                      'Belum ada realisasi $_activePekerjaan untuk tanggal $tglStr. Tekan "Input $_activePekerjaan" di bawah.',
+                      'Belum ada realisasi $_activePekerjaan untuk tanggal $tglStr. Tekan "Input $_activePekerjaan" atau "Lanjut Besok".',
                       textAlign: TextAlign.center,
                       style:
                           const TextStyle(color: Colors.black54, fontSize: 12),
@@ -2903,6 +3684,10 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
                                       icon: const Icon(Icons.delete_outline,
                                           color: Colors.red, size: 18),
                                       onPressed: () async {
+                                        if (!await _pastikanBolehUbah(
+                                            aksi: 'menghapus data')) {
+                                          return;
+                                        }
                                         setState(() => _items
                                             .removeWhere((x) => x.id == item.id));
                                         await _saveData(showSnack: true);
@@ -2913,17 +3698,15 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
                               ],
                             ),
                             Text(
-                              itemPupuk
-                                  ? 'Luas: ${_fmtNum(item.luasEfektif)} Ha | Pokok: ${_fmtInt(item.pokok)} | Rek: ${_fmtNum(item.planBlok)} Kg'
-                                  : 'Ha: ${_fmtNum(item.luasEfektif)} | Pokok: ${_fmtInt(item.pokok)} | Rencana: ${_fmtNum(item.planBlok)} ${item.satuanPlan} | Sisa Ha: ${_fmtNum(item.sisaHa)} Ha',
+                              'Luas Rencana: ${_fmtNum(item.luasRencana)} Ha | Keb. Mat: ${_fmtNum(item.kebutuhanEfektif)} ${item.satuanMaterial}',
                               style: const TextStyle(
                                   fontSize: 11.5, color: Colors.black87),
                             ),
                             const SizedBox(height: 2),
                             Text(
                               itemPupuk
-                                  ? 'Kg HI/SHI: ${_fmtNum(item.realisasiHiKg)} / ${_fmtNum(item.realisasiShiKg)} Kg | Pkk HI/SHI: ${_fmtInt(item.realisasiPokokHi)} / ${_fmtInt(item.realisasiPokokShi)} | Ha HI/SHI: ${_fmtNum(item.realisasiHaPupukHi)} / ${_fmtNum(item.realisasiHaPupukShi)} Ha | Sisa Ha: ${_fmtNum(item.sisaHa)} Ha'
-                                  : 'Real HI/SHI: ${_fmtNum(item.realisasiHi)} / ${_fmtNum(item.realisasiShi)} ${item.satuanPlan} | Sisa Ha: ${_fmtNum(item.sisaHa)} Ha',
+                                  ? 'Kg HI/SHI: ${_fmtNum(item.realisasiHiKg)} / ${_fmtNum(item.realisasiShiKg)} Kg | Ha HI/SHI: ${_fmtNum(item.realisasiHaPupukHi)} / ${_fmtNum(item.realisasiHaPupukShi)} Ha | Sisa Ha: ${_fmtNum(item.sisaHa)} Ha (${_fmtNum(item.persenLuasan, dec: 1)}%)'
+                                  : 'Real HI/SHI: ${_fmtNum(item.realisasiHi)} / ${_fmtNum(item.realisasiShi)} ${item.satuanPlan} | Sisa Ha: ${_fmtNum(item.sisaHa)} Ha (% Luas: ${_fmtNum(item.persenLuasan, dec: 1)}%)',
                               style: const TextStyle(
                                   fontSize: 11.5,
                                   fontWeight: FontWeight.w700,
@@ -2931,7 +3714,7 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
                             ),
                             const SizedBox(height: 2),
                             Text(
-                              '1. ${item.namaMaterial} (Dosis ${_fmtNum(item.dosis)} ${item.satuanMaterial}) HI/SHI: ${_fmtNum(item.pakaiMaterialHi)} / ${_fmtNum(item.pakaiMaterialShi)} ${item.satuanMaterial} (Sisa: ${_fmtNum(item.sisaMaterial)} ${item.satuanMaterial})',
+                              '1. ${item.namaMaterial} HI/SHI: ${_fmtNum(item.pakaiMaterialHi)} / ${_fmtNum(item.pakaiMaterialShi)} ${item.satuanMaterial} | Sisa: ${_fmtNum(item.sisaMaterial)} ${item.satuanMaterial} (% Mat: ${_fmtNum(item.persenMaterial, dec: 1)}%)',
                               style: const TextStyle(
                                   fontSize: 11.5,
                                   fontWeight: FontWeight.w800,
@@ -2941,7 +3724,7 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
                               final idx = e.key + 2;
                               final m = e.value;
                               return Text(
-                                '$idx. ${m.nama} (Dosis ${_fmtNum(m.dosis)} ${m.satuan}) HI/SHI: ${_fmtNum(m.pakaiHi)} / ${_fmtNum(m.pakaiShi)} ${m.satuan} (Sisa: ${_fmtNum(m.sisaMaterial)} ${m.satuan})',
+                                '$idx. ${m.nama} HI/SHI: ${_fmtNum(m.pakaiHi)} / ${_fmtNum(m.pakaiShi)} ${m.satuan} | Sisa: ${_fmtNum(m.sisaMaterial)} ${m.satuan} (% Mat: ${_fmtNum(m.persenPakai, dec: 1)}%)',
                                 style: const TextStyle(
                                     fontSize: 11, color: Color(0xFF1D4ED8)),
                               );
@@ -2959,15 +3742,22 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
                         style: OutlinedButton.styleFrom(
                           foregroundColor: const Color(0xFF064E3B),
                           side: const BorderSide(color: Color(0xFF064E3B)),
-                          padding: const EdgeInsets.symmetric(vertical: 12),
+                          padding: const EdgeInsets.symmetric(vertical: 11),
                           shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(12)),
                         ),
-                        onPressed: _dialogMasterPerJenisKerja,
-                        icon: const Icon(Icons.tune, size: 18),
-                        label: const Text('Master Kerja',
-                            style: TextStyle(
-                                fontSize: 12, fontWeight: FontWeight.bold)),
+                        onPressed: _isSyncingCloud
+                            ? null
+                            : () => _sinkronkanKeCloud(pullFirst: true),
+                        icon: Icon(
+                            _isSyncingCloud
+                                ? Icons.hourglass_top
+                                : Icons.cloud_upload_rounded,
+                            size: 17),
+                        label: Text(
+                            _isSyncingCloud ? 'Sync...' : 'Sync Cloud',
+                            style: const TextStyle(
+                                fontSize: 11.5, fontWeight: FontWeight.bold)),
                       ),
                     ),
                     const SizedBox(width: 8),
@@ -2976,7 +3766,7 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
                         style: OutlinedButton.styleFrom(
                           foregroundColor: const Color(0xFFB45309),
                           side: const BorderSide(color: Color(0xFFB45309)),
-                          padding: const EdgeInsets.symmetric(vertical: 12),
+                          padding: const EdgeInsets.symmetric(vertical: 11),
                           shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(12)),
                         ),
@@ -2985,11 +3775,11 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
                             _isExporting
                                 ? Icons.hourglass_top
                                 : Icons.table_view_rounded,
-                            size: 18),
+                            size: 17),
                         label: Text(
-                            _isExporting ? 'Proses...' : 'Export Excel',
+                            _isExporting ? 'Proses...' : 'Excel',
                             style: const TextStyle(
-                                fontSize: 12, fontWeight: FontWeight.bold)),
+                                fontSize: 11.5, fontWeight: FontWeight.bold)),
                       ),
                     ),
                     const SizedBox(width: 8),
@@ -2998,15 +3788,15 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
                         style: ElevatedButton.styleFrom(
                           backgroundColor: const Color(0xFF059669),
                           foregroundColor: Colors.white,
-                          padding: const EdgeInsets.symmetric(vertical: 12),
+                          padding: const EdgeInsets.symmetric(vertical: 11),
                           shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(12)),
                         ),
                         onPressed: _tampilkanSheetLaporanWa,
-                        icon: const Icon(Icons.campaign_rounded, size: 18),
-                        label: const Text('WA & Poster',
+                        icon: const Icon(Icons.campaign_rounded, size: 17),
+                        label: const Text('Laporan & Poster',
                             style: TextStyle(
-                                fontSize: 12, fontWeight: FontWeight.bold)),
+                                fontSize: 11.5, fontWeight: FontWeight.bold)),
                       ),
                     ),
                   ],
@@ -3015,7 +3805,8 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
             ),
     );
   }
-    final Map<String, String> _defaultSatuanMaterial = {
+
+  final Map<String, String> _defaultSatuanMaterial = {
     'Chemis Gawangan': 'L',
     'Chemis CPT': 'L',
     'Oles Anak Kayu': 'L',
