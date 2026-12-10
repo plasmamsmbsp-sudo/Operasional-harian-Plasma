@@ -109,6 +109,67 @@ class MaterialKolomDef {
         enabled: j['enabled'] != false,
       );
 }
+class MasterBlokMaterial {
+  final String kodeBlok;
+  final String unit;
+  final double ha;
+  final int pokok;
+
+  const MasterBlokMaterial({
+    required this.kodeBlok,
+    required this.unit,
+    required this.ha,
+    required this.pokok,
+  });
+
+  Map<String, dynamic> toJson() => {
+        'kodeBlok': kodeBlok,
+        'unit': unit,
+        'ha': ha,
+        'pokok': pokok,
+      };
+
+  factory MasterBlokMaterial.fromJson(Map<String, dynamic> j) =>
+      MasterBlokMaterial(
+        kodeBlok: (j['kodeBlok'] ?? '').toString().toUpperCase(),
+        unit: (j['unit'] ?? 'Plasma BSP').toString(),
+        ha: (j['ha'] as num?)?.toDouble() ?? 0,
+        pokok: (j['pokok'] as num?)?.toInt() ?? 0,
+      );
+}
+
+class MasterMaterialItem {
+  final String id;
+  final String nama;
+  final String pekerjaan;
+  final String satuan;
+  final double dosisBaku;
+
+  const MasterMaterialItem({
+    required this.id,
+    required this.nama,
+    required this.pekerjaan,
+    required this.satuan,
+    required this.dosisBaku,
+  });
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'nama': nama,
+        'pekerjaan': pekerjaan,
+        'satuan': satuan,
+        'dosisBaku': dosisBaku,
+      };
+
+  factory MasterMaterialItem.fromJson(Map<String, dynamic> j) =>
+      MasterMaterialItem(
+        id: (j['id'] ?? '').toString(),
+        nama: (j['nama'] ?? '').toString(),
+        pekerjaan: (j['pekerjaan'] ?? 'Chemis Gawangan').toString(),
+        satuan: (j['satuan'] ?? 'L').toString(),
+        dosisBaku: (j['dosisBaku'] as num?)?.toDouble() ?? 0,
+      );
+}
 class MaterialBlokItem {
   final String id;
   final String pekerjaan;
@@ -331,6 +392,8 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
         key: 'hk', label: 'HK', isNumeric: true, enabled: true),
   ];
 
+  List<MasterBlokMaterial> _masterBlok = [];
+  List<MasterMaterialItem> _masterMaterial = [];
   List<MaterialBlokItem> _items = [];
 
   @override
@@ -452,6 +515,22 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
               .where((e) => e.key.isNotEmpty && e.label.isNotEmpty)
               .toList();
         }
+        if (root['masterBlok'] is List) {
+          _masterBlok = (root['masterBlok'] as List)
+              .whereType()
+              .map((e) =>
+                  MasterBlokMaterial.fromJson(Map<String, dynamic>.from(e)))
+              .where((e) => e.kodeBlok.isNotEmpty)
+              .toList();
+        }
+        if (root['masterMaterial'] is List) {
+          _masterMaterial = (root['masterMaterial'] as List)
+              .whereType()
+              .map((e) =>
+                  MasterMaterialItem.fromJson(Map<String, dynamic>.from(e)))
+              .where((e) => e.nama.isNotEmpty)
+              .toList();
+        }
         if (root['byUnitDate'] is Map) {
           final keyUD = '$_unit|${_tglKey()}';
           final listRaw = (root['byUnitDate'] as Map)[keyUD];
@@ -486,6 +565,8 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
     root['defaultMaterial'] = _defaultMaterialPekerjaan;
     root['defaultSatuanMaterial'] = _defaultSatuanMaterial;
     root['kolomTambahan'] = _kolomTambahan.map((e) => e.toJson()).toList();
+    root['masterBlok'] = _masterBlok.map((e) => e.toJson()).toList();
+    root['masterMaterial'] = _masterMaterial.map((e) => e.toJson()).toList();
     root['byUnitDate'] = byUnitDate;
 
     await prefs.setString(_storageKey, jsonEncode(root));
@@ -499,6 +580,290 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
       );
     }
   }
+    Future<void> _dialogKelolaMasterData() async {
+    final blokCtrl = TextEditingController();
+    final unitBlokCtrl = TextEditingController(text: _unit);
+    final haBlokCtrl = TextEditingController();
+    final pokokBlokCtrl = TextEditingController(text: '0');
+
+    final matNamaCtrl = TextEditingController();
+    String matPekerjaan = _activePekerjaan;
+    final matSatCtrl = TextEditingController(
+        text: _defaultSatuanMaterial[_activePekerjaan] ?? 'L');
+    final matDosisCtrl = TextEditingController(text: '0');
+
+    double pD(String s) => double.tryParse(s.replaceAll(',', '.').trim()) ?? 0;
+    int pI(String s) =>
+        int.tryParse(s.replaceAll(RegExp(r'[^0-9-]'), '')) ?? 0;
+
+    await showDialog(
+      context: context,
+      builder: (ctx) => DefaultTabController(
+        length: 2,
+        child: StatefulBuilder(
+          builder: (innerCtx, setModal) => AlertDialog(
+            title: const Text(
+              'Master Data Blok & Material',
+              style: TextStyle(fontSize: 15, fontWeight: FontWeight.w900),
+            ),
+            content: SizedBox(
+              width: double.maxFinite,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const TabBar(
+                    labelColor: Color(0xFF064E3B),
+                    indicatorColor: Color(0xFF065F46),
+                    tabs: [
+                      Tab(text: 'Master Blok'),
+                      Tab(text: 'Master Material'),
+                    ],
+                  ),
+                  SizedBox(
+                    height: 340,
+                    child: TabBarView(
+                      children: [
+                        ListView(
+                          padding: const EdgeInsets.only(top: 10),
+                          children: [
+                            TextField(
+                              controller: blokCtrl,
+                              textCapitalization: TextCapitalization.characters,
+                              decoration: const InputDecoration(
+                                labelText: 'Kode Blok (Contoh: E0013)',
+                                isDense: true,
+                                border: OutlineInputBorder(),
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            TextField(
+                              controller: unitBlokCtrl,
+                              decoration: const InputDecoration(
+                                labelText: 'Unit',
+                                isDense: true,
+                                border: OutlineInputBorder(),
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: TextField(
+                                    controller: haBlokCtrl,
+                                    keyboardType:
+                                        const TextInputType.numberWithOptions(
+                                            decimal: true),
+                                    decoration: const InputDecoration(
+                                      labelText: 'Luas (Ha)',
+                                      isDense: true,
+                                      border: OutlineInputBorder(),
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: TextField(
+                                    controller: pokokBlokCtrl,
+                                    keyboardType: TextInputType.number,
+                                    decoration: const InputDecoration(
+                                      labelText: 'Pokok',
+                                      isDense: true,
+                                      border: OutlineInputBorder(),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 8),
+                            ElevatedButton.icon(
+                              onPressed: () async {
+                                final kd = blokCtrl.text.trim().toUpperCase();
+                                if (kd.isEmpty) return;
+                                final baru = MasterBlokMaterial(
+                                  kodeBlok: kd,
+                                  unit: unitBlokCtrl.text.trim().isEmpty
+                                      ? _unit
+                                      : unitBlokCtrl.text.trim(),
+                                  ha: pD(haBlokCtrl.text),
+                                  pokok: pI(pokokBlokCtrl.text),
+                                );
+                                setModal(() {
+                                  final idx = _masterBlok.indexWhere((x) =>
+                                      x.kodeBlok == baru.kodeBlok &&
+                                      x.unit == baru.unit);
+                                  if (idx >= 0) {
+                                    _masterBlok[idx] = baru;
+                                  } else {
+                                    _masterBlok.add(baru);
+                                  }
+                                });
+                                if (mounted) setState(() {});
+                                blokCtrl.clear();
+                                haBlokCtrl.clear();
+                                pokokBlokCtrl.text = '0';
+                                await _saveData(showSnack: true);
+                              },
+                              icon: const Icon(Icons.save, size: 16),
+                              label: const Text('Simpan Master Blok'),
+                            ),
+                            const Divider(),
+                            ..._masterBlok.map((mb) => ListTile(
+                                  dense: true,
+                                  contentPadding: EdgeInsets.zero,
+                                  title: Text('${mb.kodeBlok} • ${mb.unit}',
+                                      style: const TextStyle(
+                                          fontWeight: FontWeight.bold,
+                                          fontSize: 12.5)),
+                                  subtitle: Text(
+                                      'Luas: ${_fmtNum(mb.ha)} Ha | Pokok: ${_fmtInt(mb.pokok)}',
+                                      style: const TextStyle(fontSize: 11)),
+                                  trailing: IconButton(
+                                    icon: const Icon(Icons.delete_outline,
+                                        color: Colors.red, size: 18),
+                                    onPressed: () async {
+                                      setModal(() => _masterBlok.remove(mb));
+                                      if (mounted) setState(() {});
+                                      await _saveData();
+                                    },
+                                  ),
+                                )),
+                          ],
+                        ),
+                        ListView(
+                          padding: const EdgeInsets.only(top: 10),
+                          children: [
+                            DropdownButtonFormField<String>(
+                              value: matPekerjaan,
+                              isExpanded: true,
+                              decoration: const InputDecoration(
+                                labelText: 'Jenis Pekerjaan',
+                                isDense: true,
+                                border: OutlineInputBorder(),
+                              ),
+                              items: _jenisPekerjaan
+                                  .map((jp) => DropdownMenuItem(
+                                      value: jp, child: Text(jp)))
+                                  .toList(),
+                              onChanged: (v) {
+                                if (v != null) {
+                                  setModal(() => matPekerjaan = v);
+                                }
+                              },
+                            ),
+                            const SizedBox(height: 8),
+                            TextField(
+                              controller: matNamaCtrl,
+                              decoration: const InputDecoration(
+                                labelText:
+                                    'Nama Material (Contoh: MOP / Glifosat)',
+                                isDense: true,
+                                border: OutlineInputBorder(),
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: TextField(
+                                    controller: matDosisCtrl,
+                                    keyboardType:
+                                        const TextInputType.numberWithOptions(
+                                            decimal: true),
+                                    decoration: const InputDecoration(
+                                      labelText: 'Dosis Baku',
+                                      isDense: true,
+                                      border: OutlineInputBorder(),
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                SizedBox(
+                                  width: 86,
+                                  child: TextField(
+                                    controller: matSatCtrl,
+                                    decoration: const InputDecoration(
+                                      labelText: 'Satuan',
+                                      isDense: true,
+                                      border: OutlineInputBorder(),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 8),
+                            ElevatedButton.icon(
+                              onPressed: () async {
+                                final nm = matNamaCtrl.text.trim();
+                                if (nm.isEmpty) return;
+                                final baru = MasterMaterialItem(
+                                  id: 'mm_${DateTime.now().millisecondsSinceEpoch}',
+                                  nama: nm,
+                                  pekerjaan: matPekerjaan,
+                                  satuan: matSatCtrl.text.trim().isEmpty
+                                      ? 'L'
+                                      : matSatCtrl.text.trim(),
+                                  dosisBaku: pD(matDosisCtrl.text),
+                                );
+                                setModal(() {
+                                  final idx = _masterMaterial.indexWhere(
+                                      (x) =>
+                                          x.nama.toLowerCase() ==
+                                              baru.nama.toLowerCase() &&
+                                          x.pekerjaan == baru.pekerjaan);
+                                  if (idx >= 0) {
+                                    _masterMaterial[idx] = baru;
+                                  } else {
+                                    _masterMaterial.add(baru);
+                                  }
+                                });
+                                if (mounted) setState(() {});
+                                matNamaCtrl.clear();
+                                matDosisCtrl.text = '0';
+                                await _saveData(showSnack: true);
+                              },
+                              icon: const Icon(Icons.save, size: 16),
+                              label: const Text('Simpan Master Material'),
+                            ),
+                            const Divider(),
+                            ..._masterMaterial.map((mm) => ListTile(
+                                  dense: true,
+                                  contentPadding: EdgeInsets.zero,
+                                  title: Text('${mm.nama} (${mm.pekerjaan})',
+                                      style: const TextStyle(
+                                          fontWeight: FontWeight.bold,
+                                          fontSize: 12.5)),
+                                  subtitle: Text(
+                                      'Dosis Baku: ${_fmtNum(mm.dosisBaku)} ${mm.satuan}',
+                                      style: const TextStyle(fontSize: 11)),
+                                  trailing: IconButton(
+                                    icon: const Icon(Icons.delete_outline,
+                                        color: Colors.red, size: 18),
+                                    onPressed: () async {
+                                      setModal(
+                                          () => _masterMaterial.remove(mm));
+                                      if (mounted) setState(() {});
+                                      await _saveData();
+                                    },
+                                  ),
+                                )),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            actions: [
+              ElevatedButton(
+                  onPressed: () => Navigator.pop(ctx),
+                  child: const Text('Tutup')),
+            ],
+          ),
+        ),
+      ),
+    );
+    }
     Future<void> _dialogFormBlok({MaterialBlokItem? existing}) async {
     final p = existing?.pekerjaan ?? _activePekerjaan;
     final isPupuk = p.toLowerCase().contains('pupuk');
@@ -707,6 +1072,39 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                if (_masterBlok.isNotEmpty) ...[
+                  DropdownButtonFormField<MasterBlokMaterial>(
+                    isExpanded: true,
+                    decoration: const InputDecoration(
+                      labelText: 'Isi Otomatis dari Master Blok',
+                      isDense: true,
+                      border: OutlineInputBorder(),
+                    ),
+                    items: _masterBlok
+                        .map((mb) => DropdownMenuItem(
+                              value: mb,
+                              child: Text(
+                                  '${mb.kodeBlok} (${mb.unit}) • ${_fmtNum(mb.ha)} Ha | ${_fmtInt(mb.pokok)} Pkk',
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(fontSize: 12)),
+                            ))
+                        .toList(),
+                    onChanged: (mb) {
+                      if (mb == null) return;
+                      setModal(() {
+                        blokCtrl.text = mb.kodeBlok;
+                        unitCtrl.text = mb.unit;
+                        haCtrl.text = mb.ha.toString();
+                        pokokCtrl.text = mb.pokok.toString();
+                        if (planCtrl.text.trim().isEmpty) {
+                          planCtrl.text = mb.ha.toString();
+                        }
+                        hitungOtomatisKeb();
+                      });
+                    },
+                  ),
+                  const SizedBox(height: 8),
+                ],
                 TextField(
                   controller: blokCtrl,
                   textCapitalization: TextCapitalization.characters,
@@ -860,6 +1258,35 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
                   ),
                 ],
                 const SizedBox(height: 8),
+                if (_masterMaterial.isNotEmpty) ...[
+                  DropdownButtonFormField<MasterMaterialItem>(
+                    isExpanded: true,
+                    decoration: const InputDecoration(
+                      labelText: 'Isi Otomatis dari Master Material',
+                      isDense: true,
+                      border: OutlineInputBorder(),
+                    ),
+                    items: _masterMaterial
+                        .map((mm) => DropdownMenuItem(
+                              value: mm,
+                              child: Text(
+                                  '${mm.nama} • Dosis ${_fmtNum(mm.dosisBaku)} ${mm.satuan}',
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(fontSize: 12)),
+                            ))
+                        .toList(),
+                    onChanged: (mm) {
+                      if (mm == null) return;
+                      setModal(() {
+                        matNamaCtrl.text = mm.nama;
+                        matSatCtrl.text = mm.satuan;
+                        dosisCtrl.text = mm.dosisBaku.toString();
+                        hitungOtomatisKeb();
+                      });
+                    },
+                  ),
+                  const SizedBox(height: 8),
+                ],
                 Row(
                   children: [
                     Expanded(
@@ -972,12 +1399,12 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
                     dense: true,
                     contentPadding: EdgeInsets.zero,
                     title: Text(
-                      '${m.nama} • Dosis ${_fmtNum(m.dosis)}${m.satuan}',
+                      '${m.nama} • Dosis ${_fmtNum(m.dosis)} ${m.satuan}',
                       style: const TextStyle(
                           fontSize: 12, fontWeight: FontWeight.bold),
                     ),
                     subtitle: Text(
-                      'HI: ${_fmtNum(m.pakaiHi)} \vert{} SHI:${_fmtNum(m.pakaiShi)} | Sisa: ${_fmtNum(m.sisaMaterial)}${m.satuan}',
+                      'HI: ${_fmtNum(m.pakaiHi)} | SHI: ${_fmtNum(m.pakaiShi)} | Sisa: ${_fmtNum(m.sisaMaterial)} ${m.satuan}',
                       style: const TextStyle(fontSize: 11),
                     ),
                     trailing: IconButton(
@@ -1467,6 +1894,11 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
         ),
         actions: [
           IconButton(
+            tooltip: 'Master Data Blok & Material',
+            onPressed: _dialogKelolaMasterData,
+            icon: const Icon(Icons.storage_rounded),
+          ),
+          IconButton(
             tooltip: 'Edit & Tambah Kolom',
             onPressed: _dialogKelolaKolom,
             icon: const Icon(Icons.view_column_outlined),
@@ -1776,6 +2208,23 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
                         onPressed: _dialogKelolaKolom,
                         icon: const Icon(Icons.edit_note, size: 18),
                         label: const Text('Edit Kolom',
+                            style: TextStyle(
+                                fontSize: 12, fontWeight: FontWeight.bold)),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: const Color(0xFFB45309),
+                          side: const BorderSide(color: Color(0xFFB45309)),
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                          shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12)),
+                        ),
+                        onPressed: _dialogKelolaMasterData,
+                        icon: const Icon(Icons.storage_rounded, size: 18),
+                        label: const Text('Master Data',
                             style: TextStyle(
                                 fontSize: 12, fontWeight: FontWeight.bold)),
                       ),
