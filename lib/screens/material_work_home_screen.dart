@@ -558,11 +558,23 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
           defaultSatuanRencana: 'Ha',
           defaultMaterials: [
             MasterMaterialDosis(
-                id: 'm1', nama: 'Paraquat', satuan: 'L', dosis: 1.5, basisDosis: 'Ha'),
+                id: 'm1',
+                nama: 'Paraquat',
+                satuan: 'L',
+                dosis: 1.5,
+                basisDosis: 'Ha'),
             MasterMaterialDosis(
-                id: 'm2', nama: 'Metil Metsulf.', satuan: 'Kg', dosis: 0.1, basisDosis: 'Ha'),
+                id: 'm2',
+                nama: 'Metil Metsulf.',
+                satuan: 'Kg',
+                dosis: 0.1,
+                basisDosis: 'Ha'),
             MasterMaterialDosis(
-                id: 'm3', nama: 'Starlon', satuan: 'L', dosis: 0.5, basisDosis: 'Ha'),
+                id: 'm3',
+                nama: 'Starlon',
+                satuan: 'L',
+                dosis: 0.5,
+                basisDosis: 'Ha'),
           ],
         ),
         'Chemis CPT': const MasterJenisKerjaConfig(
@@ -571,9 +583,17 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
           defaultSatuanRencana: 'Ha',
           defaultMaterials: [
             MasterMaterialDosis(
-                id: 'cpt1', nama: 'Glifosat', satuan: 'L', dosis: 2.0, basisDosis: 'Ha'),
+                id: 'cpt1',
+                nama: 'Glifosat',
+                satuan: 'L',
+                dosis: 2.0,
+                basisDosis: 'Ha'),
             MasterMaterialDosis(
-                id: 'cpt2', nama: '2,4-D', satuan: 'L', dosis: 0.75, basisDosis: 'Ha'),
+                id: 'cpt2',
+                nama: '2,4-D',
+                satuan: 'L',
+                dosis: 0.75,
+                basisDosis: 'Ha'),
           ],
         ),
         'Oles Anak Kayu': const MasterJenisKerjaConfig(
@@ -582,9 +602,17 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
           defaultSatuanRencana: 'Ha',
           defaultMaterials: [
             MasterMaterialDosis(
-                id: 'oak1', nama: 'Triclopyr', satuan: 'L', dosis: 1.0, basisDosis: 'Ha'),
+                id: 'oak1',
+                nama: 'Triclopyr',
+                satuan: 'L',
+                dosis: 1.0,
+                basisDosis: 'Ha'),
             MasterMaterialDosis(
-                id: 'oak2', nama: 'Solar', satuan: 'L', dosis: 3.0, basisDosis: 'Ha'),
+                id: 'oak2',
+                nama: 'Solar',
+                satuan: 'L',
+                dosis: 3.0,
+                basisDosis: 'Ha'),
           ],
         ),
         'Pemupukan': const MasterJenisKerjaConfig(
@@ -593,9 +621,17 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
           defaultSatuanRencana: 'Kg',
           defaultMaterials: [
             MasterMaterialDosis(
-                id: 'pup1', nama: 'MOP', satuan: 'Kg', dosis: 2.0, basisDosis: 'Pokok'),
+                id: 'pup1',
+                nama: 'MOP',
+                satuan: 'Kg',
+                dosis: 2.0,
+                basisDosis: 'Pokok'),
             MasterMaterialDosis(
-                id: 'pup2', nama: 'Dolomit', satuan: 'Kg', dosis: 1.5, basisDosis: 'Pokok'),
+                id: 'pup2',
+                nama: 'Dolomit',
+                satuan: 'Kg',
+                dosis: 1.5,
+                basisDosis: 'Pokok'),
           ],
         ),
       };
@@ -1146,7 +1182,7 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
                         ),
                         const SizedBox(width: 8),
                         if (modeAktif == ModeSatuanBlok.ha ||
-                            modeAktuanBlok == ModeSatuanBlok.haDanPokok)
+                            modeAktif == ModeSatuanBlok.haDanPokok)
                           Expanded(
                             child: TextField(
                               controller: luasHaCtrl,
