@@ -10,11 +10,11 @@ import '../services/wa_formatter_service.dart';
 import '../widgets/poster_generator_sheet.dart';
 import '../widgets/sync_laporan_dialog.dart';
 import 'absensi_kemandoran_hub_screen.dart';
+import 'crash_program_menu_button.dart';
 import 'input_realisasi_screen.dart';
+import 'material_work_home_screen.dart';
 import 'rapor_panen_screen.dart';
 import 'settings_screen.dart';
-import 'crash_program_menu_button.dart';
-import 'material_work_home_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -49,8 +49,7 @@ class _HomeScreenState extends State<HomeScreen> {
     await _loadData();
     await _syncCloud(silent: true);
   }
-
-  Future<void> _loadData() async {
+    Future<void> _loadData() async {
     final laps = await StorageService.getLaporanList();
     final kats = await StorageService.getKategoriList();
     final bloks = await StorageService.getBlokMasterList();
@@ -115,6 +114,20 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
+  Future<void> _bukaModulMaterial() async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => MaterialWorkHomeScreen(
+          initialUnit: _filterUnit == 'SEMUA' ? null : _filterUnit,
+        ),
+      ),
+    );
+    if (mounted) {
+      await _loadData();
+    }
+  }
+
   Future<void> _syncCloud({bool silent = false}) async {
     if (_isSyncing) return;
     setState(() => _isSyncing = true);
@@ -144,8 +157,7 @@ class _HomeScreenState extends State<HomeScreen> {
       );
     }
   }
-
-  Future<void> _toggleHostModeDialog() async {
+    Future<void> _toggleHostModeDialog() async {
     if (_isHost) {
       final action = await showDialog<String>(
         context: context,
@@ -315,7 +327,8 @@ class _HomeScreenState extends State<HomeScreen> {
       );
     }
   }
-    Future<void> _hapusLaporan(RealisasiLaporan lap) async {
+
+  Future<void> _hapusLaporan(RealisasiLaporan lap) async {
     if (lap.isLockedByHost && !_isHost) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -330,7 +343,7 @@ class _HomeScreenState extends State<HomeScreen> {
       builder: (ctx) => AlertDialog(
         title: const Text('Hapus Laporan?'),
         content: Text(
-            'Hapus laporan ${lap.namaAktivitas} tanggal${DateFormat('dd/MM/yyyy').format(lap.tanggal)}?'),
+            'Hapus laporan ${lap.namaAktivitas} tanggal ${DateFormat('dd/MM/yyyy').format(lap.tanggal)}?'),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
@@ -350,8 +363,7 @@ class _HomeScreenState extends State<HomeScreen> {
       await _loadData();
     }
   }
-
-  void _kirimTeksWA(RealisasiLaporan lap) {
+    void _kirimTeksWA(RealisasiLaporan lap) {
     final text = WaFormatterService.generateWhatsAppText(lap);
     Share.share(text);
   }
@@ -423,7 +435,7 @@ class _HomeScreenState extends State<HomeScreen> {
       );
       await Share.shareXFiles(
         [XFile(file.path)],
-        text: 'Rapor Produktivitas Pemanen & Blok ($_filterUnit -$periodeStr)',
+        text: 'Rapor Produktivitas Pemanen & Blok ($_filterUnit - $periodeStr)',
       );
     } catch (e) {
       if (mounted) {
@@ -435,8 +447,7 @@ class _HomeScreenState extends State<HomeScreen> {
       if (mounted) setState(() => _isQuickExcel = false);
     }
   }
-
-  void _tampilkanOpsiLaporan(RealisasiLaporan lap) {
+    void _tampilkanOpsiLaporan(RealisasiLaporan lap) {
     showModalBottomSheet(
       context: context,
       backgroundColor: Colors.white,
@@ -608,7 +619,8 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
     );
   }
-    Future<void> _editLaporanSama(RealisasiLaporan lap) async {
+
+  Future<void> _editLaporanSama(RealisasiLaporan lap) async {
     if (lap.isLockedByHost && !_isHost) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -645,8 +657,7 @@ class _HomeScreenState extends State<HomeScreen> {
     );
     _loadData();
   }
-
-  @override
+    @override
   Widget build(BuildContext context) {
     final unitFiltered = _filterUnit == 'SEMUA'
         ? _laporanList
@@ -1183,7 +1194,35 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
               ),
             ),
-            if (todayAgg.pemanenRanking.isNotEmpty)
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+                child: Card(
+                  elevation: 1,
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14)),
+                  child: ListTile(
+                    leading: const CircleAvatar(
+                      backgroundColor: Color(0xFF064E3B),
+                      child: Icon(Icons.inventory_2_rounded,
+                          color: Color(0xFFFACC15)),
+                    ),
+                    title: const Text(
+                      'Pekerjaan Material & Perawatan',
+                      style:
+                          TextStyle(fontWeight: FontWeight.w900, fontSize: 13.5),
+                    ),
+                    subtitle: const Text(
+                      'Chemis Gawangan, Chemis CPT, Pemupukan & Oles Anak Kayu',
+                      style: TextStyle(fontSize: 11.5),
+                    ),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: _bukaModulMaterial,
+                  ),
+                ),
+              ),
+            ),
+                        if (todayAgg.pemanenRanking.isNotEmpty)
               SliverToBoxAdapter(
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
@@ -1708,8 +1747,7 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
     );
   }
-
-  Widget _buildCardRingkasan(RealisasiLaporan lap) {
+    Widget _buildCardRingkasan(RealisasiLaporan lap) {
     if (lap.jenisTemplate == JenisTemplate.lhpPanen) {
       final totalJjg =
           lap.blokLhpList.fold<int>(0, (s, b) => s + b.totalJjg);
