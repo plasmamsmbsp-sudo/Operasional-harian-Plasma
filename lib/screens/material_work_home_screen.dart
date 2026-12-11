@@ -535,7 +535,7 @@ class MaterialBlokItem {
         'realisasiHiKg': realisasiHiKg,
         'realisasiShiKg': realisasiShiKg,
         'realisasiPokokHi': realisasiPokokHi,
-        'realisasiPokokShi': realisasiPokokShi,
+            'realisasiPokokShi': realisasiPokokShi,
         'realisasiHaPupukHi': realisasiHaPupukHi,
         'realisasiHaPupukShi': realisasiHaPupukShi,
         'namaMaterial': namaMaterial,
@@ -634,6 +634,13 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
     'Oles Anak Kayu',
     'Pemupukan',
   ];
+
+  static const Map<String, String> _defaultSatuanMaterial = {
+    'Chemis Gawangan': 'L',
+    'Chemis CPT': 'L',
+    'Oles Anak Kayu': 'L',
+    'Pemupukan': 'Kg',
+  };
     String _activePekerjaan = 'Chemis Gawangan';
   bool _isLoading = true;
   bool _isExporting = false;
@@ -707,7 +714,7 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
                 nama: 'Triclopyr',
                 satuan: 'L',
                 dosis: 1.0,
-                basisDosis: 'Ha'),
+                      basisDosis: 'Ha'),
             MasterMaterialDosis(
                 id: 'oak2',
                 nama: 'Solar',
@@ -886,7 +893,7 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
       'shi': prevShi,
       'shiKg': prevShiKg,
       'pokokShi': prevPokokShi.toDouble(),
-      'haPupukShi': prevHaPupukShi,
+           'haPupukShi': prevHaPupukShi,
       'pakaiMat': prevPakaiMat,
     };
   }
@@ -1065,7 +1072,7 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
         ? _cloudConfig.endpointUrl.trim()
         : CloudMaterialSync.endpointUrl;
     setState(() => _isSyncingCloud = true);
-
+    
     try {
       await _saveData(showSnack: false);
       final remotePayloads = await CloudMaterialSync.syncBidirectional(
@@ -1244,7 +1251,7 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
               .whereType()
               .map((e) =>
                   MaterialKolomDef.fromJson(Map<String, dynamic>.from(e)))
-              .where((e) => e.key.isNotEmpty && e.label.isNotEmpty)
+                        .where((e) => e.key.isNotEmpty && e.label.isNotEmpty)
               .toList();
         }
         if (root['masterJenisKerja'] is Map) {
@@ -1420,7 +1427,7 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
     });
     await _saveData(showSnack: true);
     }
-    Future<void> _dialogMasterPerJenisKerja() async {
+      Future<void> _dialogMasterPerJenisKerja() async {
     if (!await _pastikanBolehUbah(aksi: 'mengubah master jenis kerja')) {
       return;
     }
@@ -1602,7 +1609,7 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
                               m == ModeSatuanBlok.pokok ? 'Pokok' : 'Ha';
                         });
                       },
-                    ),
+                                     ),
                     const SizedBox(height: 8),
                     Row(
                       children: [
@@ -1636,9 +1643,8 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
                       ],
                     ),
                     if (modeAktif == ModeSatuanBlok.pokok ||
-                        modeAktif == ModeSatuanBlok.haDanPokok) ...[
-                      
-                      const SizedBox(height: 8),
+                        modeAktuanBlok == ModeSatuanBlok.haDanPokok) ...[
+                                        const SizedBox(height: 8),
                       TextField(
                         controller: pokokCtrl,
                         keyboardType: TextInputType.number,
@@ -1781,7 +1787,7 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
                             onChanged: (v) {
                               if (v != null) setModal(() => matBasis = v);
                             },
-                          ),
+                                                   ),
                         ),
                       ],
                     ),
@@ -1942,8 +1948,8 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
         },
       ),
     );
-    }
-    Future<void> _dialogFormBlokMenyesuaikanMaster({
+      }
+      Future<void> _dialogFormBlokMenyesuaikanMaster({
     MaterialBlokItem? existing,
   }) async {
     if (!await _pastikanBolehUbah(
@@ -2138,8 +2144,7 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
           ],
         ),
       );
-
-      if (ok != true || nCtrl.text.trim().isEmpty) return;
+           if (ok != true || nCtrl.text.trim().isEmpty) return;
       setModal(() {
         inputMaterials.add(
           MaterialTambahanItem(
@@ -2318,7 +2323,7 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
                       ),
                       const SizedBox(width: 8),
                       SizedBox(
-                        width: 90,
+                                      width: 90,
                         child: TextField(
                           controller: satuanRenCtrl,
                           decoration: const InputDecoration(
@@ -2497,7 +2502,7 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
                                       color: Colors.red, size: 16),
                                   onPressed: () => setModal(
                                       () => inputMaterials.removeAt(i)),
-                                ),
+                                                               ),
                               ],
                             ),
                             Text(
@@ -2676,7 +2681,7 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
         id: 'utama_${item.id}',
         nama: item.namaMaterial.trim().isEmpty
             ? 'Material 1'
-            : item.namaMaterial.trim(),
+                    : item.namaMaterial.trim(),
         satuan: item.satuanMaterial.trim().isEmpty
             ? (item.isPemupukan ? 'Kg' : 'L')
             : item.satuanMaterial.trim(),
@@ -2855,7 +2860,7 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
       buf.writeln(
         'Realisasi Kg HI / SHI : ${_fmtNum(kgHi)} / ${_fmtNum(kgShi)} Kg',
       );
-    }
+         }
     buf.writeln('Sisa         : ${_fmtNum(sisaHa)} Ha');
     buf.writeln();
     buf.writeln('*Penggunaan Material*');
@@ -3034,7 +3039,7 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
 
     return buf.toString().trim();
   }
-    Future<void> _bagikanGambarPoster() async {
+      Future<void> _bagikanGambarPoster() async {
     if (_isGeneratingPoster) return;
     setState(() => _isGeneratingPoster = true);
     try {
@@ -3213,7 +3218,7 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
                     padding: const EdgeInsets.all(11),
                     decoration: BoxDecoration(
                       color: const Color(0xFF022C22).withOpacity(0.92),
-                      borderRadius: BorderRadius.circular(14),
+                                   borderRadius: BorderRadius.circular(14),
                       border: Border.all(color: accentColor.withOpacity(0.85)),
                     ),
                     child: Row(
@@ -3344,12 +3349,12 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
     try {
       final excel = xls.Excel.createExcel();
       final defaultSheet = excel.getDefaultSheet();
-      final sheetRekapJenis = excel['Rekap_Total_Jenis_Kerja'];
-      final sheetPerHari = excel['Data_Realisasi_Per_Hari'];
+      final sheetRekapJenis = excel['Rekapitulasi'];
+      final sheetPerHari = excel['Rincian_Blok'];
       final sheetMasterKerja = excel['Master_Blok_Kerja'];
 
       if (defaultSheet != null &&
-          defaultSheet != 'Rekap_Total_Jenis_Kerja') {
+          defaultSheet != 'Rekapitulasi') {
         excel.delete(defaultSheet);
       }
 
@@ -3392,7 +3397,7 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
           s
               .cell(xls.CellIndex.indexByColumnRow(
                   columnIndex: c, rowIndex: rowIndex))
-              .cellStyle = style;
+                        .cellStyle = style;
         }
       }
 
@@ -3571,7 +3576,7 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
         'Pokok',
         'Rencana',
         'Satuan',
-        'Material & Dosis',
+               'Material & Dosis',
       ];
       sheetMasterKerja.appendRow(
         masterHeaders.map((h) => xls.TextCellValue(h)).toList(),
@@ -3750,7 +3755,7 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
                                 setModal(() => tabAktif = 'poster_img'),
                           ),
                         ],
-                      ),
+                                         ),
                     ),
                     const SizedBox(height: 10),
                     if (tabAktif != 'poster_img') ...[
@@ -3929,7 +3934,7 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
           children: [
             Text('HOME MATERIAL & PERAWATAN',
                 style: TextStyle(fontSize: 15, fontWeight: FontWeight.w900)),
-            Text('Multi-Tanggal, Cloud Sync, Kunci Host & Poster',
+                        Text('Multi-Tanggal, Cloud Sync, Kunci Host & Poster',
                 style: TextStyle(fontSize: 10.5, color: Color(0xFFA7F3D0))),
           ],
         ),
@@ -4108,7 +4113,7 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
                                 child: ChoiceChip(
                                   label: Text(p),
                                   selected: sel,
-                                  selectedColor: const Color(0xFF065F46),
+                                                         selectedColor: const Color(0xFF065F46),
                                   labelStyle: TextStyle(
                                     color: sel
                                         ? Colors.white
@@ -4287,11 +4292,11 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
                 const SizedBox(height: 12),
                 Row(
                   children: [
-                    Expanded(
+                                        Expanded(
                       child: OutlinedButton.icon(
                         style: OutlinedButton.styleFrom(
                           foregroundColor: const Color(0xFF064E3B),
-                 side: const BorderSide(color: Color(0xFF064E3B)),
+                          side: const BorderSide(color: Color(0xFF064E3B)),
                           padding: const EdgeInsets.symmetric(vertical: 11),
                           shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(12)),
@@ -4356,12 +4361,7 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
     );
   }
 
-  final Map<String, String> _defaultSatuanMaterial = {
-    'Chemis Gawangan': 'L',
-    'Chemis CPT': 'L',
-    'Oles Anak Kayu': 'L',
-    'Pemupukan': 'Kg',
-  };
+
 }
 
 class _SawitPosterBackgroundPainter extends CustomPainter {
