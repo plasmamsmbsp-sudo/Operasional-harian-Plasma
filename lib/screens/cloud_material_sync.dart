@@ -15,7 +15,7 @@ class CloudMaterialSync {
       'Content-Type': 'application/json',
       'Accept': 'application/json',
     };
-    if (apiKey.trim().isNotEmpty && apiKey != 'ISI_ANON_KEY_SUPABASE_ANDA') {
+    if (apiKey.trim().isNotEmpty && apiKey != 'sb_publishable_JYCCxTQIYubHth9zKMKB3w_JpxIvwwD') {
       headers['apikey'] = apiKey.trim();
       headers['Authorization'] = 'Bearer ' + apiKey.trim();
     }
