@@ -7,7 +7,7 @@ class CloudMaterialSync {
 
   static String get endpointUrl => defaultEndpointUrl;
 
-  static Map<String, String> _buildHeaders({
+  static Map _buildHeaders({
     required String apiKey,
     bool preferUpsert = false,
   }) {
@@ -17,7 +17,7 @@ class CloudMaterialSync {
     };
     if (apiKey.trim().isNotEmpty && apiKey != 'ISI_ANON_KEY_SUPABASE_ANDA') {
       headers['apikey'] = apiKey.trim();
-      headers['Authorization'] = 'Bearer ${apiKey.trim()}';
+      headers['Authorization'] = 'Bearer ' + apiKey.trim();
     }
     if (preferUpsert) {
       headers['Prefer'] = 'resolution=merge-duplicates,return=representation';
@@ -25,24 +25,34 @@ class CloudMaterialSync {
     return headers;
   }
 
-  static Uri _resolveUri(String? url, {Map<String, String>? queryParams}) {
+  static Uri _resolveUri(String? url, {Map? queryParams}) {
     final raw = (url ?? '').trim().isNotEmpty ? url!.trim() : defaultEndpointUrl;
     final base = Uri.parse(raw);
     if (queryParams == null || queryParams.isEmpty) return base;
-    final merged = <String, String>{...base.queryParameters, ...queryParams};
+    final merged = <String, String>{};
+    base.queryParameters.forEach((k, v) {
+      merged[k.toString()] = v.toString();
+    });
+    queryParams.forEach((k, v) {
+      if (k != null && v != null) {
+        merged[k.toString()] = v.toString();
+      }
+    });
     return base.replace(queryParameters: merged);
   }
 
   static Future<List>> pullData({
     required String apiKey,
     String? url,
-    Map<String, String>? queryParams,
+    Map? queryParams,
   }) async {
     final client = HttpClient();
     try {
       final uri = _resolveUri(url, queryParams: queryParams);
       final req = await client.getUrl(uri);
-      _buildHeaders(apiKey: apiKey).forEach(req.headers.set);
+      _buildHeaders(apiKey: apiKey).forEach((k, v) {
+        req.headers.set(k.toString(), v.toString());
+      });
       final res = await req.close();
       final body = await res.transform(utf8.decoder).join();
 
@@ -53,25 +63,36 @@ class CloudMaterialSync {
         );
       }
       if (body.trim().isEmpty) {
-        return >[];
+        return [];
       }
 
       final decoded = jsonDecode(body);
       if (decoded is! List) {
-        return >[];
+        return [];
       }
 
       final results = >[];
       for (final row in decoded) {
         if (row is Map) {
-          final mapRow = Map<String, dynamic>.from(row);
+          final mapRow = <String, dynamic>{};
+          row.forEach((k, v) {
+            mapRow[k.toString()] = v;
+          });
           if (mapRow['payload'] is Map) {
-            results.add(Map<String, dynamic>.from(mapRow['payload'] as Map));
+            final pMap = <String, dynamic>{};
+            (mapRow['payload'] as Map).forEach((k, v) {
+              pMap[k.toString()] = v;
+            });
+            results.add(pMap);
           } else if (mapRow['payload'] is String &&
               (mapRow['payload'] as String).trim().isNotEmpty) {
             final inner = jsonDecode(mapRow['payload'] as String);
             if (inner is Map) {
-              results.add(Map<String, dynamic>.from(inner));
+              final pMap = <String, dynamic>{};
+              inner.forEach((k, v) {
+                pMap[k.toString()] = v;
+              });
+              results.add(pMap);
             }
           } else {
             results.add(mapRow);
@@ -85,7 +106,7 @@ class CloudMaterialSync {
   }
 
   static Future<void> pushData({
-    required List<dynamic> records,
+    required List records,
     required String apiKey,
     String? url,
   }) async {
@@ -96,11 +117,14 @@ class CloudMaterialSync {
     final client = HttpClient();
     try {
       final uri = _resolveUri(url, queryParams: {'on_conflict': 'id'});
-      final rows = >[];
+      final rows = [];
 
       for (final item in records) {
         if (item is Map) {
-          final m = Map<String, dynamic>.from(item);
+          final m = <String, dynamic>{};
+          item.forEach((k, v) {
+            m[k.toString()] = v;
+          });
           rows.add({
             'id': (m['id'] ?? '').toString(),
             'payload': m,
@@ -108,12 +132,17 @@ class CloudMaterialSync {
         } else {
           try {
             final dynamic dyn = item;
-            final Map<String, dynamic> payloadMap =
-                Map<String, dynamic>.from(dyn.toJson() as Map);
-            rows.add({
-              'id': (payloadMap['id'] ?? '').toString(),
-              'payload': payloadMap,
-            });
+            final rawJson = dyn.toJson();
+            if (rawJson is Map) {
+              final pMap = <String, dynamic>{};
+              rawJson.forEach((k, v) {
+                pMap[k.toString()] = v;
+              });
+              rows.add({
+                'id': (pMap['id'] ?? '').toString(),
+                'payload': pMap,
+              });
+            }
           } catch (_) {}
         }
       }
@@ -123,8 +152,9 @@ class CloudMaterialSync {
       }
 
       final req = await client.postUrl(uri);
-      _buildHeaders(apiKey: apiKey, preferUpsert: true)
-          .forEach(req.headers.set);
+      _buildHeaders(apiKey: apiKey, preferUpsert: true).forEach((k, v) {
+        req.headers.set(k.toString(), v.toString());
+      });
       req.write(jsonEncode(rows));
 
       final res = await req.close();
@@ -141,10 +171,10 @@ class CloudMaterialSync {
   }
 
   static Future<List>> syncBidirectional({
-    required List<dynamic> localRecords,
+    required List localRecords,
     required String apiKey,
     String? url,
-    Map<String, String>? queryParams,
+    Map? queryParams,
   }) async {
     if (localRecords.isNotEmpty) {
       await pushData(
