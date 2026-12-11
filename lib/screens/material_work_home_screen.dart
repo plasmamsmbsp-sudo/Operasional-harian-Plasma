@@ -11,7 +11,6 @@ import 'package:share_plus/share_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'cloud_material_sync.dart';
 
-
 enum ModeSatuanBlok { ha, pokok, haDanPokok }
 
 enum PosterTemplateStyle {
@@ -19,7 +18,6 @@ enum PosterTemplateStyle {
   cleanScorecard,
   highImpactBanner,
 }
-
 String modeSatuanBlokLabel(ModeSatuanBlok m) {
   switch (m) {
     case ModeSatuanBlok.ha:
@@ -55,7 +53,6 @@ String posterTemplateLabel(PosterTemplateStyle s) {
       return '3. High-Impact Banner';
   }
 }
-
 class MaterialTambahanItem {
   final String id;
   final String nama;
@@ -338,7 +335,6 @@ class MasterJenisKerjaConfig {
             : const [],
       );
 }
-
 class CloudSyncConfig {
   final String endpointUrl;
   final String workspaceId;
@@ -391,6 +387,7 @@ class CloudSyncConfig {
         lastSyncedAt: (j['lastSyncedAt'] ?? '').toString(),
       );
 }
+
 class MaterialBlokItem {
   final String id;
   final String tanggal;
@@ -603,6 +600,7 @@ class MaterialWorkHomeScreen extends StatefulWidget {
 
 class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
   static const String _storageKey = 'kencana_ops_material_work_v6';
+  static const String _supabaseAnonKey = 'ISI_ANON_KEY_SUPABASE_ANDA';
 
   DateTime _tanggal = DateTime.now();
   DateTime _jamNow = DateTime.now();
@@ -610,7 +608,7 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
 
   final GlobalKey _posterKey = GlobalKey();
   PosterTemplateStyle _posterStyle = PosterTemplateStyle.executiveEmerald;
-  String _posterJudulMode = 'auto'; // 'auto', 'chemis', 'pemupukan'
+  String _posterJudulMode = 'auto';
 
   String _afdeling = 'Plasma BSP';
   String _kemandoran = 'Kemandoran 1';
@@ -737,8 +735,7 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
           ],
         ),
       };
-
-  @override
+    @override
   void initState() {
     super.initState();
     _masterJenisKerja = _defaultMasterJenisKerja();
@@ -973,7 +970,7 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
     }
     await _saveData(showSnack: false);
     final nextDate = _tanggal.add(const Duration(days: 1));
-    final nextKey = '$_afdeling|${_tglKey(nextDate)}';
+    final nextKey = '$_afdeling\vert{}${_tglKey(nextDate)}';
     final nextTglStr = DateFormat('dd-MM-yyyy').format(nextDate);
 
     final existingNextRaw = _allByUnitDate[nextKey];
@@ -986,11 +983,11 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
         : <MaterialBlokItem>[];
 
     final mapNextByKey = <String, MaterialBlokItem>{
-      for (final x in existingNext) '${x.pekerjaan}|${x.blok.toUpperCase()}': x,
+      for (final x in existingNext) '${x.pekerjaan}\vert{}${x.blok.toUpperCase()}': x,
     };
 
     for (final src in _items) {
-      final k = '${src.pekerjaan}|${src.blok.toUpperCase()}';
+      final k = '${src.pekerjaan}\vert{}${src.blok.toUpperCase()}';
       final nextMatTamb = src.materialTambahan
           .map((m) => m.copyWith(
                 pakaiHi: 0,
@@ -1055,122 +1052,48 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
   }
 
   Future<void> _sinkronkanKeCloud({bool pullFirst = false}) async {
-    final url = _cloudConfig.endpointUrl.trim();
-    if (url.isEmpty) {
-      await _dialogCloudDanKunciHost();
-      return;
-    }
     if (_isSyncingCloud) return;
+    final endpoint = _cloudConfig.endpointUrl.trim().isNotEmpty
+        ? _cloudConfig.endpointUrl.trim()
+        : CloudMaterialSync.endpointUrl;
     setState(() => _isSyncingCloud = true);
 
     try {
       await _saveData(showSnack: false);
-      final client = HttpClient()..connectionTimeout = const Duration(seconds: 12);
-      final uri = Uri.parse(url);
+      final remotePayloads = await CloudMaterialSync.syncBidirectional(
+        localRecords: _items,
+        apiKey: _supabaseAnonKey,
+        url: endpoint,
+      );
 
-      if (pullFirst) {
-        final getUri = uri.replace(queryParameters: {
-          ...uri.queryParameters,
-          'workspaceId': _cloudConfig.workspaceId,
-          'afdeling': _afdeling,
-        });
-        final req = await client.getUrl(getUri);
-        final res = await req.close();
-        final body = await res.transform(utf8.decoder).join();
-        if (res.statusCode >= 200 && res.statusCode < 300 && body.isNotEmpty) {
-          final decoded = jsonDecode(body);
-          final payload = (decoded is Map && decoded['data'] is Map)
-              ? Map<String, dynamic>.from(decoded['data'] as Map)
-              : (decoded is Map ? Map<String, dynamic>.from(decoded) : null);
-
-          if (payload != null) {
-            final remoteLocked = payload['lockedByHost'] == true;
-            if (remoteLocked && !_canEditData) {
-              if (mounted) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    backgroundColor: Colors.orange,
-                    content: Text(
-                        'Workspace dikunci Host di Cloud. Buka kunci PIN Host untuk menimpa data lokal.'),
-                  ),
-                );
-              }
-              return;
+      if (pullFirst && remotePayloads.isNotEmpty) {
+        final merged = <String, MaterialBlokItem>{
+          for (final item in _items) item.id: item,
+        };
+        for (final raw in remotePayloads) {
+          try {
+            final parsed = MaterialBlokItem.fromJson(raw);
+            if (parsed.id.isNotEmpty) {
+              merged[parsed.id] = parsed;
             }
-            if (payload['byUnitDate'] is Map) {
-              _allByUnitDate.addAll(
-                  Map<String, dynamic>.from(payload['byUnitDate'] as Map));
-            }
-            if (payload['masterBlokKerja'] is List) {
-              _masterBlokKerja = (payload['masterBlokKerja'] as List)
-                  .whereType()
-                  .map((e) =>
-                      MasterBlokKerja.fromJson(Map<String, dynamic>.from(e)))
-                  .toList();
-            }
-            _cloudConfig = _cloudConfig.copyWith(
-              lockedByHost: remoteLocked,
-              hostName: (payload['hostName'] ?? _cloudConfig.hostName).toString(),
-              lastSyncedAt: DateFormat('dd-MM-yyyy HH:mm').format(DateTime.now()),
-            );
-            final listRaw = _allByUnitDate['$_afdeling|${_tglKey()}'];
-            if (listRaw is List) {
-              _items = listRaw
-                  .whereType()
-                  .map((e) =>
-                      MaterialBlokItem.fromJson(Map<String, dynamic>.from(e)))
-                  .toList();
-            }
-            await _saveData(showSnack: false);
-            if (mounted) {
-              setState(() {});
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(
-                  backgroundColor: Color(0xFF065F46),
-                  content: Text('Data berhasil ditarik & disinkronkan dari Cloud.'),
-                ),
-              );
-            }
-            return;
-          }
+          } catch (_) {}
         }
+        _items = merged.values.toList();
       }
 
-      final pushPayload = {
-        'workspaceId': _cloudConfig.workspaceId,
-        'afdeling': _afdeling,
-        'tanggal': _tglKey(),
-        'hostName': _cloudConfig.hostName,
-        'lockedByHost': _cloudConfig.lockedByHost,
-        'syncedAt': DateTime.now().toIso8601String(),
-        'masterJenisKerja':
-            _masterJenisKerja.map((k, v) => MapEntry(k, v.toJson())),
-        'masterBlokKerja': _masterBlokKerja.map((e) => e.toJson()).toList(),
-        'byUnitDate': _allByUnitDate,
-      };
-
-      final req = await client.postUrl(uri);
-      req.headers.contentType = ContentType.json;
-      req.add(utf8.encode(jsonEncode(pushPayload)));
-      final res = await req.close();
-      await res.drain();
-
-      if (res.statusCode >= 200 && res.statusCode < 300) {
-        _cloudConfig = _cloudConfig.copyWith(
-          lastSyncedAt: DateFormat('dd-MM-yyyy HH:mm').format(DateTime.now()),
+      _cloudConfig = _cloudConfig.copyWith(
+        endpointUrl: endpoint,
+        lastSyncedAt: DateFormat('dd-MM-yyyy HH:mm').format(DateTime.now()),
+      );
+      await _saveData(showSnack: false);
+      if (mounted) {
+        setState(() {});
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            backgroundColor: const Color(0xFF065F46),
+            content: Text('Sync Cloud berhasil (${_items.length} blok).'),
+          ),
         );
-        await _saveData(showSnack: false);
-        if (mounted) {
-          setState(() {});
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              backgroundColor: Color(0xFF065F46),
-              content: Text('Data tersinkronisasi ke Cloud.'),
-            ),
-          );
-        }
-      } else {
-        throw Exception('HTTP ${res.statusCode}');
       }
     } catch (e) {
       if (mounted) {
@@ -1328,7 +1251,7 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
         if (root['byUnitDate'] is Map) {
           _allByUnitDate =
               Map<String, dynamic>.from(root['byUnitDate'] as Map);
-          final keyUD = '$_afdeling\vert{}${_tglKey()}';
+          final keyUD = '$_afdeling|${_tglKey()}';
           final listRaw = _allByUnitDate[keyUD];
           if (listRaw is List) {
             _items = listRaw
@@ -1346,7 +1269,7 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
 
   Future<void> _saveData({bool showSnack = false}) async {
     final prefs = await SharedPreferences.getInstance();
-    _allByUnitDate['$_afdeling\vert{}${_tglKey()}'] =
+    _allByUnitDate['$_afdeling|${_tglKey()}'] =
         _items.map((e) => e.toJson()).toList();
 
     final root = <String, dynamic>{
@@ -1696,7 +1619,7 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
                           ),
                       ],
                     ),
-                                        if (modeAktif == ModeSatuanBlok.pokok ||
+                    if (modeAktif == ModeSatuanBlok.pokok ||
                         modeAktif == ModeSatuanBlok.haDanPokok) ...[
                       const SizedBox(height: 8),
                       TextField(
@@ -1912,7 +1835,7 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
                                       : 'Ha')
                                   : satuanRenCtrl.text.trim();
                               final renVal = rencanaCtrl.text.trim().isEmpty
-                                  ? (modeAktif == ModeSatuanBlok.pokok
+               ? (modeAktif == ModeSatuanBlok.pokok
                                       ? pkkVal.toDouble()
                                       : haVal)
                                   : pD(rencanaCtrl.text);
@@ -2685,33 +2608,34 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
       if (isPupuk) {
         buf
           ..writeln(
-              '▪ *Blok : ${r.blok}* (${_fmtNum(r.luasEfektif)} Ha \vert{}${_fmtInt(r.pokok)} Pokok)')
+              '▪ *Blok : ${r.blok}* (${_fmtNum(r.luasEfektif)} Ha | ${_fmtInt(r.pokok)} Pokok)')
           ..writeln('  Rekomendasi : ${_fmtNum(r.planBlok)} Kg')
           ..writeln(
-              '  HI/SHI Kg   : ${_fmtNum(r.realisasiHiKg)} /${_fmtNum(r.realisasiShiKg)} Kg')
+              '  HI/SHI Kg   : ${_fmtNum(r.realisasiHiKg)} / ${_fmtNum(r.realisasiShiKg)} Kg')
           ..writeln(
-              '  HI/SHI Pokok: ${_fmtInt(r.realisasiPokokHi)} /${_fmtInt(r.realisasiPokokShi)} Pokok')
+              '  HI/SHI Pokok: ${_fmtInt(r.realisasiPokokHi)} / ${_fmtInt(r.realisasiPokokShi)} Pokok')
           ..writeln(
-              '  HI/SHI Ha   : ${_fmtNum(r.realisasiHaPupukHi)} /${_fmtNum(r.realisasiHaPupukShi)} Ha')
+              '  HI/SHI Ha   : ${_fmtNum(r.realisasiHaPupukHi)} / ${_fmtNum(r.realisasiHaPupukShi)} Ha')
           ..writeln('  Sisa Ha     : ${_fmtNum(r.sisaHa)} Ha');
       } else {
         buf
           ..writeln('▪ *Blok : ${r.blok}* (${modeSatuanBlokLabel(r.modeSatuan)})')
           ..writeln(
-              '  Luas Rencana: ${_fmtNum(r.luasRencana)} Ha | Plan: ${_fmtNum(r.planBlok)}${r.satuanPlan}')
+              '  Luas Rencana: ${_fmtNum(r.luasRencana)} Ha | Plan: ${_fmtNum(r.planBlok)} ${r.satuanPlan}')
           ..writeln(
-              '  Real HI/SHI : ${_fmtNum(r.realisasiHi)} / ${_fmtNum(r.realisasiShi)}${r.satuanPlan} (${_fmtNum(r.persenLuasan, dec: 1)}\%)') ..writeln('  Sisa Ha     :${_fmtNum(r.sisaHa)} Ha');
+              '  Real HI/SHI : ${_fmtNum(r.realisasiHi)} / ${_fmtNum(r.realisasiShi)} ${r.satuanPlan} (${_fmtNum(r.persenLuasan, dec: 1)}%)')
+          ..writeln('  Sisa Ha     : ${_fmtNum(r.sisaHa)} Ha');
       }
 
       buf
         ..writeln('  *MATERIAL*')
         ..writeln(
-            '  1. ${r.namaMaterial} (Keb ${_fmtNum(r.kebutuhanEfektif)}${r.satuanMaterial}) HI/SHI: ${_fmtNum(r.pakaiMaterialHi)} /${_fmtNum(r.pakaiMaterialShi)} ${r.satuanMaterial} \vert{} Sisa:${_fmtNum(r.sisaMaterial)} ${r.satuanMaterial} (${_fmtNum(r.persenMaterial, dec: 1)}%)');
+            '  1. ${r.namaMaterial} (Keb ${_fmtNum(r.kebutuhanEfektif)} ${r.satuanMaterial}) HI/SHI: ${_fmtNum(r.pakaiMaterialHi)} / ${_fmtNum(r.pakaiMaterialShi)} ${r.satuanMaterial} | Sisa: ${_fmtNum(r.sisaMaterial)} ${r.satuanMaterial} (${_fmtNum(r.persenMaterial, dec: 1)}%)');
 
       for (var i = 0; i < r.materialTambahan.length; i++) {
         final m = r.materialTambahan[i];
         buf.writeln(
-            '  ${i + 2}.${m.nama} (Keb ${_fmtNum(m.kebutuhanEfektif)}${m.satuan}) HI/SHI: ${_fmtNum(m.pakaiHi)} /${_fmtNum(m.pakaiShi)} ${m.satuan} \vert{} Sisa:${_fmtNum(m.sisaMaterial)} ${m.satuan} (${_fmtNum(m.persenPakai, dec: 1)}%)');
+            '  ${i + 2}. ${m.nama} (Keb ${_fmtNum(m.kebutuhanEfektif)} ${m.satuan}) HI/SHI: ${_fmtNum(m.pakaiHi)} / ${_fmtNum(m.pakaiShi)} ${m.satuan} | Sisa: ${_fmtNum(m.sisaMaterial)} ${m.satuan} (${_fmtNum(m.persenPakai, dec: 1)}%)');
       }
     }
 
@@ -2739,14 +2663,19 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
       buf
         ..writeln()
         ..writeln('📌 *$p*')
-        ..writeln('  • Blok (${rows.length}) :${daftarBlok.isEmpty ? '-' : daftarBlok}')
+        ..writeln(
+            '  • Blok (${rows.length}) : ${daftarBlok.isEmpty ? '-' : daftarBlok}')
         ..writeln('  • Luasan Rencana : ${_fmtNum(ring['luas'] ?? 0)} Ha')
         ..writeln('  • Keb. Material  : ${_fmtNum(ring['kebutuhan'] ?? 0)}')
-        ..writeln('  • HI / SHI Kerja : ${_fmtNum(hiUtama)} /${_fmtNum(shiUtama)}')
-        ..writeln('  • HI / SHI Mat   : ${_fmtNum(ring['pakaiHi'] ?? 0)} /${_fmtNum(ring['pakaiShi'] ?? 0)}')
+        ..writeln(
+            '  • HI / SHI Kerja : ${_fmtNum(hiUtama)} / ${_fmtNum(shiUtama)}')
+        ..writeln(
+            '  • HI / SHI Mat   : ${_fmtNum(ring['pakaiHi'] ?? 0)} / ${_fmtNum(ring['pakaiShi'] ?? 0)}')
         ..writeln('  • Sisa Luas/Plan : ${_fmtNum(ring['sisaHa'] ?? 0)} Ha')
         ..writeln('  • Sisa Material  : ${_fmtNum(ring['sisaMaterial'] ?? 0)}')
-        ..writeln('  • % Luasan       : ${_fmtNum(ring['persenLuas'] ?? 0, dec: 1)}\%') ..writeln('  • \% Material     :${_fmtNum(ring['persenMaterial'] ?? 0, dec: 1)}%');
+        ..writeln('  • % Luasan       : ${_fmtNum(ring['persenLuas'] ?? 0, dec: 1)}%')
+        ..writeln(
+            '  • % Material     : ${_fmtNum(ring['persenMaterial'] ?? 0, dec: 1)}%');
     }
 
     return buf.toString().trim();
@@ -2884,7 +2813,7 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'Rencana Luas: ${_fmtNum(ring['luas'] ?? 0)} Ha \vert{} Keb. Mat: ${_fmtNum(ring['kebutuhan'] ?? 0)}',
+                    'Rencana Luas: ${_fmtNum(ring['luas'] ?? 0)} Ha | Keb. Mat: ${_fmtNum(ring['kebutuhan'] ?? 0)}',
                     style: TextStyle(
                         color: textColor,
                         fontSize: 11,
@@ -2892,7 +2821,7 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
                   ),
                   const SizedBox(height: 3),
                   Text(
-                    'HI / SHI: ${_fmtNum(hiUtama)} /${_fmtNum(shiUtama)} | Sisa Luas: ${_fmtNum(ring['sisaHa'] ?? 0)} Ha \vert{} Sisa Mat:${_fmtNum(ring['sisaMaterial'] ?? 0)}',
+                    'HI / SHI: ${_fmtNum(hiUtama)} / ${_fmtNum(shiUtama)} | Sisa Luas: ${_fmtNum(ring['sisaHa'] ?? 0)} Ha | Sisa Mat: ${_fmtNum(ring['sisaMaterial'] ?? 0)}',
                     style: TextStyle(
                         color: textColor.withOpacity(0.92),
                         fontSize: 10.5,
@@ -2900,7 +2829,7 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    '% Realisasi Luas: ${_fmtNum(ring['persenLuas'] ?? 0, dec: 1)}\%  •  \% Material:${_fmtNum(ring['persenMaterial'] ?? 0, dec: 1)}%',
+                    '% Realisasi Luas: ${_fmtNum(ring['persenLuas'] ?? 0, dec: 1)}%  •  % Material: ${_fmtNum(ring['persenMaterial'] ?? 0, dec: 1)}%',
                     style: TextStyle(
                         color: accentColor,
                         fontSize: 11,
@@ -2924,19 +2853,19 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Blok ${r.blok} • Rencana ${_fmtNum(r.luasRencana)} Ha | Keb Mat ${_fmtNum(r.kebutuhanEfektif)}${r.satuanMaterial}',
+                      'Blok ${r.blok} • Rencana ${_fmtNum(r.luasRencana)} Ha | Keb Mat ${_fmtNum(r.kebutuhanEfektif)} ${r.satuanMaterial}',
                       style: TextStyle(
                           color: textColor,
                           fontSize: 10.5,
                           fontWeight: FontWeight.w800),
                     ),
                     Text(
-                      'HI/SHI: ${_fmtNum(rHi)} / ${_fmtNum(rShi)} \vert{} Sisa Luas:${_fmtNum(r.sisaHa)} Ha | Sisa Mat: ${_fmtNum(r.sisaMaterial)}${r.satuanMaterial}',
+                      'HI/SHI: ${_fmtNum(rHi)} / ${_fmtNum(rShi)} | Sisa Luas: ${_fmtNum(r.sisaHa)} Ha | Sisa Mat: ${_fmtNum(r.sisaMaterial)} ${r.satuanMaterial}',
                       style: TextStyle(
                           color: textColor.withOpacity(0.88), fontSize: 10),
                     ),
                     Text(
-                      '% Luas: ${_fmtNum(r.persenLuasan, dec: 1)}\%  •  \% Mat:${_fmtNum(r.persenMaterial, dec: 1)}%',
+                      '% Luas: ${_fmtNum(r.persenLuasan, dec: 1)}%  •  % Mat: ${_fmtNum(r.persenMaterial, dec: 1)}%',
                       style: TextStyle(
                           color: accentColor,
                           fontSize: 10,
@@ -2958,8 +2887,9 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
         ),
       ),
     );
-    }
-    Future<void> _exportExcelProfesional() async {
+  }
+
+  Future<void> _exportExcelProfesional() async {
     if (_isExporting) return;
     await _saveData(showSnack: false);
     setState(() => _isExporting = true);
@@ -3130,8 +3060,7 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
       if (mounted) setState(() => _isExporting = false);
     }
   }
-
-  Future<void> _tampilkanSheetLaporanWa() async {
+    Future<void> _tampilkanSheetLaporanWa() async {
     await _saveData(showSnack: false);
     if (!mounted) return;
     String tabAktif = 'hari_ini';
@@ -3354,7 +3283,7 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
         },
       ),
     );
-  }
+    }
     @override
   Widget build(BuildContext context) {
     final tglStr = DateFormat('dd MMM yyyy', 'id_ID').format(_tanggal);
@@ -3624,7 +3553,7 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
                   ),
                 ),
                 const SizedBox(height: 10),
-                                if (rowsAktif.isEmpty)
+                if (rowsAktif.isEmpty)
                   Container(
                     padding: const EdgeInsets.all(20),
                     decoration: BoxDecoration(
@@ -3743,6 +3672,7 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
                       child: OutlinedButton.icon(
                         style: OutlinedButton.styleFrom(
                           foregroundColor: const Color(0xFF064E3B),
+                  foregroundColor: const Color(0xFF064E3B),
                           side: const BorderSide(color: Color(0xFF064E3B)),
                           padding: const EdgeInsets.symmetric(vertical: 11),
                           shape: RoundedRectangleBorder(
