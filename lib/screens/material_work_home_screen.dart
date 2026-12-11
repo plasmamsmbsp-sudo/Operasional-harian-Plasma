@@ -970,7 +970,7 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
     }
     await _saveData(showSnack: false);
     final nextDate = _tanggal.add(const Duration(days: 1));
-    final nextKey = '$_afdeling\vert{}${_tglKey(nextDate)}';
+    final nextKey = '$_afdeling|${_tglKey(nextDate)}';
     final nextTglStr = DateFormat('dd-MM-yyyy').format(nextDate);
 
     final existingNextRaw = _allByUnitDate[nextKey];
@@ -983,11 +983,11 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
         : <MaterialBlokItem>[];
 
     final mapNextByKey = <String, MaterialBlokItem>{
-      for (final x in existingNext) '${x.pekerjaan}\vert{}${x.blok.toUpperCase()}': x,
+      for (final x in existingNext) '${x.pekerjaan}|${x.blok.toUpperCase()}': x,
     };
 
     for (final src in _items) {
-      final k = '${src.pekerjaan}\vert{}${src.blok.toUpperCase()}';
+      final k = '${src.pekerjaan}|${src.blok.toUpperCase()}';
       final nextMatTamb = src.materialTambahan
           .map((m) => m.copyWith(
                 pakaiHi: 0,
@@ -1140,10 +1140,18 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
       pokokShi += r.realisasiPokokShi.toDouble();
       haPupukHi += r.realisasiHaPupukHi;
       haPupukShi += r.realisasiHaPupukShi;
+
       keb += r.kebutuhanEfektif;
       pakaiHi += r.pakaiMaterialHi;
       pakaiShi += r.pakaiMaterialShi;
       sisaMat += r.sisaMaterial;
+
+      for (final m in r.materialTambahan) {
+        keb += m.kebutuhanEfektif;
+        pakaiHi += m.pakaiHi;
+        pakaiShi += m.pakaiShi;
+        sisaMat += m.sisaMaterial;
+      }
     }
 
     final isPupuk = pekerjaan.toLowerCase().contains('pupuk');
@@ -1835,7 +1843,7 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
                                       : 'Ha')
                                   : satuanRenCtrl.text.trim();
                               final renVal = rencanaCtrl.text.trim().isEmpty
-               ? (modeAktif == ModeSatuanBlok.pokok
+                                ? (modeAktif == ModeSatuanBlok.pokok
                                       ? pkkVal.toDouble()
                                       : haVal)
                                   : pD(rencanaCtrl.text);
@@ -1926,7 +1934,8 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
       ),
     );
     }
-    Future<void> _dialogFormBlokMenyesuaikanMaster({
+  
+                 Future<void> _dialogFormBlokMenyesuaikanMaster({
     MaterialBlokItem? existing,
   }) async {
     if (!await _pastikanBolehUbah(
@@ -2576,7 +2585,7 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
     });
 
     await _saveData(showSnack: true);
-    }
+  }
     String _judulPosterOtomatis() {
     if (_posterJudulMode == 'chemis') return 'MONITORING PEKERJAAN CHEMIS';
     if (_posterJudulMode == 'pemupukan') return 'MONITORING PEMUPUKAN';
@@ -2673,7 +2682,8 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
             '  • HI / SHI Mat   : ${_fmtNum(ring['pakaiHi'] ?? 0)} / ${_fmtNum(ring['pakaiShi'] ?? 0)}')
         ..writeln('  • Sisa Luas/Plan : ${_fmtNum(ring['sisaHa'] ?? 0)} Ha')
         ..writeln('  • Sisa Material  : ${_fmtNum(ring['sisaMaterial'] ?? 0)}')
-        ..writeln('  • % Luasan       : ${_fmtNum(ring['persenLuas'] ?? 0, dec: 1)}%')
+        ..writeln(
+            '  • % Luasan       : ${_fmtNum(ring['persenLuas'] ?? 0, dec: 1)}%')
         ..writeln(
             '  • % Material     : ${_fmtNum(ring['persenMaterial'] ?? 0, dec: 1)}%');
     }
@@ -2717,7 +2727,8 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
       if (mounted) setState(() => _isGeneratingPoster = false);
     }
   }
-    Widget _buildPosterCanvas(List<MaterialBlokItem> rows, Map<String, double> ring) {
+    Widget _buildPosterCanvas(
+      List<MaterialBlokItem> rows, Map<String, double> ring) {
     final tglStr = DateFormat('dd MMM yyyy', 'id_ID').format(_tanggal);
     final judulPoster = _judulPosterOtomatis();
     final isPupuk = _activePekerjaan.toLowerCase().contains('pupuk');
@@ -3199,7 +3210,8 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
                                         value: st,
                                         child: Text(posterTemplateLabel(st),
                                             overflow: TextOverflow.ellipsis,
-                                            style: const TextStyle(fontSize: 11.5)),
+                                            style:
+                                                const TextStyle(fontSize: 11.5)),
                                       ))
                                   .toList(),
                               onChanged: (v) {
@@ -3672,8 +3684,7 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
                       child: OutlinedButton.icon(
                         style: OutlinedButton.styleFrom(
                           foregroundColor: const Color(0xFF064E3B),
-                  foregroundColor: const Color(0xFF064E3B),
-                          side: const BorderSide(color: Color(0xFF064E3B)),
+                  side: const BorderSide(color: Color(0xFF064E3B)),
                           padding: const EdgeInsets.symmetric(vertical: 11),
                           shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(12)),
