@@ -1,8 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'material_work_home_screen.dart';
-
 class CloudMaterialSync {
   static const String defaultEndpointUrl =
       'https://gpqjnftmvbhmbjjbwroa.supabase.co/rest/v1/material_work_sync';
@@ -54,10 +52,14 @@ class CloudMaterialSync {
           uri: uri,
         );
       }
-      if (body.trim().isEmpty) return >[];
+      if (body.trim().isEmpty) {
+        return >[];
+      }
 
       final decoded = jsonDecode(body);
-      if (decoded is! List) return >[];
+      if (decoded is! List) {
+        return >[];
+      }
 
       final results = >[];
       for (final row in decoded) {
@@ -83,21 +85,42 @@ class CloudMaterialSync {
   }
 
   static Future<void> pushData({
-    required List<MaterialBlokItem> records,
+    required List<dynamic> records,
     required String apiKey,
     String? url,
   }) async {
-    if (records.isEmpty) return;
+    if (records.isEmpty) {
+      return;
+    }
 
     final client = HttpClient();
     try {
       final uri = _resolveUri(url, queryParams: {'on_conflict': 'id'});
-      final rows = records
-          .map((item) => <String, dynamic>{
-                'id': item.id,
-                'payload': item.toJson(),
-              })
-          .toList();
+      final rows = >[];
+
+      for (final item in records) {
+        if (item is Map) {
+          final m = Map<String, dynamic>.from(item);
+          rows.add({
+            'id': (m['id'] ?? '').toString(),
+            'payload': m,
+          });
+        } else {
+          try {
+            final dynamic dyn = item;
+            final Map<String, dynamic> payloadMap =
+                Map<String, dynamic>.from(dyn.toJson() as Map);
+            rows.add({
+              'id': (payloadMap['id'] ?? '').toString(),
+              'payload': payloadMap,
+            });
+          } catch (_) {}
+        }
+      }
+
+      if (rows.isEmpty) {
+        return;
+      }
 
       final req = await client.postUrl(uri);
       _buildHeaders(apiKey: apiKey, preferUpsert: true)
@@ -118,7 +141,7 @@ class CloudMaterialSync {
   }
 
   static Future<List>> syncBidirectional({
-    required List<MaterialBlokItem> localRecords,
+    required List<dynamic> localRecords,
     required String apiKey,
     String? url,
     Map<String, String>? queryParams,
