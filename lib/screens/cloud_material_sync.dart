@@ -1,95 +1,139 @@
 import 'dart:convert';
-import 'package:http/http.dart' as http;
+import 'dart:io';
+
+import 'material_work_home_screen.dart';
 
 class CloudMaterialSync {
-  static const String endpointUrl =
+  static const String defaultEndpointUrl =
       'https://gpqjnftmvbhmbjjbwroa.supabase.co/rest/v1/material_work_sync';
 
-  static Map<String, String> _buildHeaders(String apiKey) {
-    final key = apiKey.trim();
-    return {
-      'Content-Type': 'application/json',
-      'Prefer': 'return=representation',
-      if (key.isNotEmpty) 'apikey': key,
-      if (key.isNotEmpty) 'Authorization': 'Bearer $key',
-    };
-  }
+  static String get endpointUrl => defaultEndpointUrl;
 
-  static Map<String, dynamic> _toPayloadMap(dynamic item) {
-    if (item is Map<String, dynamic>) {
-      return Map<String, dynamic>.from(item);
-    }
-    if (item is Map) {
-      return Map<String, dynamic>.from(item);
-    }
-    try {
-      final dynamic rawJson = (item as dynamic).toJson();
-      if (rawJson is Map) {
-        return Map<String, dynamic>.from(rawJson);
-      }
-      return {'data': rawJson};
-    } catch (_) {
-      return {'raw': item.toString()};
-    }
-  }
-
-  static Future<void> pushData({
-    required List<dynamic> records,
+  static Map<String, String> _buildHeaders({
     required String apiKey,
-    String url = endpointUrl,
-  }) async {
-    if (records.isEmpty) return;
-
-    final rows =
-        records.map((item) => {'payload': _toPayloadMap(item)}).toList();
-
-    final response = await http.post(
-      Uri.parse(url.trim()),
-      headers: _buildHeaders(apiKey),
-      body: jsonEncode(rows),
-    );
-
-    if (response.statusCode < 200 || response.statusCode >= 300) {
-      throw Exception(
-        'Upload cloud gagal (${response.statusCode}): ${response.body}',
-      );
+    bool preferUpsert = false,
+  }) {
+    final headers = <String, String>{
+      'Content-Type': 'application/json',
+      'Accept': 'application/json',
+    };
+    if (apiKey.trim().isNotEmpty && apiKey != 'ISI_ANON_KEY_SUPABASE_ANDA') {
+      headers['apikey'] = apiKey.trim();
+      headers['Authorization'] = 'Bearer ${apiKey.trim()}';
     }
+    if (preferUpsert) {
+      headers['Prefer'] = 'resolution=merge-duplicates,return=representation';
+    }
+    return headers;
+  }
+
+  static Uri _resolveUri(String? url, {Map<String, String>? queryParams}) {
+    final raw = (url ?? '').trim().isNotEmpty ? url!.trim() : defaultEndpointUrl;
+    final base = Uri.parse(raw);
+    if (queryParams == null || queryParams.isEmpty) return base;
+    final merged = <String, String>{...base.queryParameters, ...queryParams};
+    return base.replace(queryParameters: merged);
   }
 
   static Future<List>> pullData({
     required String apiKey,
-    String url = endpointUrl,
+    String? url,
+    Map<String, String>? queryParams,
   }) async {
-    final response = await http.get(
-      Uri.parse(url.trim()),
-      headers: _buildHeaders(apiKey),
-    );
+    final client = HttpClient();
+    try {
+      final uri = _resolveUri(url, queryParams: queryParams);
+      final req = await client.getUrl(uri);
+      _buildHeaders(apiKey: apiKey).forEach(req.headers.set);
+      final res = await req.close();
+      final body = await res.transform(utf8.decoder).join();
 
-    if (response.statusCode < 200 || response.statusCode >= 300) {
-      throw Exception(
-        'Ambil data cloud gagal (${response.statusCode}): ${response.body}',
-      );
-    }
-
-    final decoded = jsonDecode(response.body);
-    if (decoded is! List) return [];
-
-    return decoded.whereType().map((row) {
-      final mapRow = Map<String, dynamic>.from(row);
-      final payload = mapRow['payload'];
-      if (payload is Map) {
-        return Map<String, dynamic>.from(payload);
+      if (res.statusCode < 200 || res.statusCode >= 300) {
+        throw HttpException(
+          'Pull gagal (HTTP ${res.statusCode}): $body',
+          uri: uri,
+        );
       }
-      return mapRow;
-    }).toList();
+      if (body.trim().isEmpty) return >[];
+
+      final decoded = jsonDecode(body);
+      if (decoded is! List) return >[];
+
+      final results = >[];
+      for (final row in decoded) {
+        if (row is Map) {
+          final mapRow = Map<String, dynamic>.from(row);
+          if (mapRow['payload'] is Map) {
+            results.add(Map<String, dynamic>.from(mapRow['payload'] as Map));
+          } else if (mapRow['payload'] is String &&
+              (mapRow['payload'] as String).trim().isNotEmpty) {
+            final inner = jsonDecode(mapRow['payload'] as String);
+            if (inner is Map) {
+              results.add(Map<String, dynamic>.from(inner));
+            }
+          } else {
+            results.add(mapRow);
+          }
+        }
+      }
+      return results;
+    } finally {
+      client.close(force: true);
+    }
+  }
+
+  static Future<void> pushData({
+    required List<MaterialBlokItem> records,
+    required String apiKey,
+    String? url,
+  }) async {
+    if (records.isEmpty) return;
+
+    final client = HttpClient();
+    try {
+      final uri = _resolveUri(url, queryParams: {'on_conflict': 'id'});
+      final rows = records
+          .map((item) => <String, dynamic>{
+                'id': item.id,
+                'payload': item.toJson(),
+              })
+          .toList();
+
+      final req = await client.postUrl(uri);
+      _buildHeaders(apiKey: apiKey, preferUpsert: true)
+          .forEach(req.headers.set);
+      req.write(jsonEncode(rows));
+
+      final res = await req.close();
+      final body = await res.transform(utf8.decoder).join();
+      if (res.statusCode < 200 || res.statusCode >= 300) {
+        throw HttpException(
+          'Push gagal (HTTP ${res.statusCode}): $body',
+          uri: uri,
+        );
+      }
+    } finally {
+      client.close(force: true);
+    }
   }
 
   static Future<List>> syncBidirectional({
-    required List<dynamic> localRecords,
+    required List<MaterialBlokItem> localRecords,
     required String apiKey,
-    String url = endpointUrl,
+    String? url,
+    Map<String, String>? queryParams,
   }) async {
-    await pushData(records: localRecords, apiKey: apiKey, url: url);
-    return pullData(apiKey: apiKey, url: url);
+    if (localRecords.isNotEmpty) {
+      await pushData(
+        records: localRecords,
+        apiKey: apiKey,
+        url: url,
+      );
+    }
+    return pullData(
+      apiKey: apiKey,
+      url: url,
+      queryParams: queryParams,
+    );
   }
 }
