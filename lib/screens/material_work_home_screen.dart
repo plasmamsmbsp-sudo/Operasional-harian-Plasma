@@ -1636,7 +1636,8 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
                       ],
                     ),
                     if (modeAktif == ModeSatuanBlok.pokok ||
-                        modeAktuan == ModeSatuanBlok.haDanPokok) ...[
+                        modeAktif == ModeSatuanBlok.haDanPokok) ...[
+                      
                       const SizedBox(height: 8),
                       TextField(
                         controller: pokokCtrl,
