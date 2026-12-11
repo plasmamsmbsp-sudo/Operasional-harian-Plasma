@@ -7,38 +7,40 @@ class CloudMaterialSync {
 
   static String get endpointUrl => defaultEndpointUrl;
 
-  static Map _buildHeaders({
-    required String apiKey,
-    bool preferUpsert = false,
-  }) {
-    final headers = {
-      'Content-Type': 'application/json',
-      'Accept': 'application/json',
-    };
-    if (apiKey.trim().isNotEmpty && apiKey != 'sb_publishable_JYCCxTQIYubHth9zKMKB3w_JpxIvwwD') {
-      headers['apikey'] = apiKey.trim();
-      headers['Authorization'] = 'Bearer ' + apiKey.trim();
-    }
-    if (preferUpsert) {
-      headers['Prefer'] = 'resolution=merge-duplicates,return=representation';
-    }
-    return headers;
-  }
-
-  static Uri _resolveUri(String? url, {Map? queryParams}) {
+  static Uri _buildUri(String? url, String apiKey, {Map? extraParams}) {
     final raw = (url ?? '').trim().isNotEmpty ? url!.trim() : defaultEndpointUrl;
     final base = Uri.parse(raw);
-    if (queryParams == null || queryParams.isEmpty) return base;
-    final merged = {};
+    final params = <String, String>{};
     base.queryParameters.forEach((k, v) {
-      merged[k.toString()] = v.toString();
+      params[k.toString()] = v.toString();
     });
-    queryParams.forEach((k, v) {
-      if (k != null && v != null) {
-        merged[k.toString()] = v.toString();
-      }
-    });
-    return base.replace(queryParameters: merged.cast());
+    if (extraParams != null) {
+      extraParams.forEach((k, v) {
+        if (k != null && v != null) {
+          params[k.toString()] = v.toString();
+        }
+      });
+    }
+    final cleanKey = apiKey.trim();
+    if (cleanKey.isNotEmpty) {
+      params['apikey'] = cleanKey;
+    }
+    return base.replace(queryParameters: params);
+  }
+
+  static void _applyAuthHeaders(HttpClientRequest req, String apiKey,
+      {bool upsert = false}) {
+    final cleanKey = apiKey.trim();
+    req.headers.set('Content-Type', 'application/json');
+    req.headers.set('Accept', 'application/json');
+    if (cleanKey.isNotEmpty) {
+      req.headers.set('apikey', cleanKey);
+      req.headers.set('Authorization', 'Bearer ' + cleanKey);
+    }
+    if (upsert) {
+      req.headers.set(
+          'Prefer', 'resolution=merge-duplicates,return=representation');
+    }
   }
 
   static Future pullData({
@@ -48,11 +50,9 @@ class CloudMaterialSync {
   }) async {
     final client = HttpClient();
     try {
-      final uri = _resolveUri(url, queryParams: queryParams);
+      final uri = _buildUri(url, apiKey, extraParams: queryParams);
       final req = await client.getUrl(uri);
-      _buildHeaders(apiKey: apiKey).forEach((k, v) {
-        req.headers.set(k.toString(), v.toString());
-      });
+      _applyAuthHeaders(req, apiKey, upsert: false);
       final res = await req.close();
       final body = await res.transform(utf8.decoder).join();
 
@@ -116,7 +116,7 @@ class CloudMaterialSync {
 
     final client = HttpClient();
     try {
-      final uri = _resolveUri(url, queryParams: {'on_conflict': 'id'});
+      final uri = _buildUri(url, apiKey, extraParams: {'on_conflict': 'id'});
       final rows = [];
 
       for (final item in records) {
@@ -152,9 +152,7 @@ class CloudMaterialSync {
       }
 
       final req = await client.postUrl(uri);
-      _buildHeaders(apiKey: apiKey, preferUpsert: true).forEach((k, v) {
-        req.headers.set(k.toString(), v.toString());
-      });
+      _applyAuthHeaders(req, apiKey, upsert: true);
       req.write(jsonEncode(rows));
 
       final res = await req.close();
