@@ -40,7 +40,8 @@ class CloudMaterialSync {
   }) async {
     if (records.isEmpty) return;
 
-    final rows = records.map((item) => {'payload': _toPayloadMap(item)}).toList();
+    final rows =
+        records.map((item) => {'payload': _toPayloadMap(item)}).toList();
 
     final response = await http.post(
       Uri.parse(url.trim()),
