@@ -600,7 +600,7 @@ class MaterialWorkHomeScreen extends StatefulWidget {
 
 class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
   static const String _storageKey = 'kencana_ops_material_work_v6';
-  static const String _supabaseAnonKey = 'ISI_ANON_KEY_SUPABASE_ANDA';
+  static const String _supabaseAnonKey = 'sb_publishable_JYCCxTQIYubHth9zKMKB3w_JpxIvwwD';
 
   DateTime _tanggal = DateTime.now();
   DateTime _jamNow = DateTime.now();
