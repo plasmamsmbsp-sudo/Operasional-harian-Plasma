@@ -4,7 +4,8 @@ import 'package:http/http.dart' as http;
 class CloudMaterialSync {
   static const String endpointUrl =
       'https://gpqjnftmvbhmbjjbwroa.supabase.co/rest/v1/material_work_sync';
-    static Map<String, String> _buildHeaders(String apiKey) {
+
+  static Map<String, String> _buildHeaders(String apiKey) {
     final key = apiKey.trim();
     return {
       'Content-Type': 'application/json',
@@ -12,8 +13,9 @@ class CloudMaterialSync {
       if (key.isNotEmpty) 'apikey': key,
       if (key.isNotEmpty) 'Authorization': 'Bearer $key',
     };
-    }
-    static Map<String, dynamic> _toPayloadMap(dynamic item) {
+  }
+
+  static Map<String, dynamic> _toPayloadMap(dynamic item) {
     if (item is Map<String, dynamic>) {
       return Map<String, dynamic>.from(item);
     }
@@ -29,8 +31,9 @@ class CloudMaterialSync {
     } catch (_) {
       return {'raw': item.toString()};
     }
-    }
-    static Future<void> pushData({
+  }
+
+  static Future<void> pushData({
     required List<dynamic> records,
     required String apiKey,
     String url = endpointUrl,
@@ -50,8 +53,9 @@ class CloudMaterialSync {
         'Upload cloud gagal (${response.statusCode}): ${response.body}',
       );
     }
-    }
-    static Future<List>> pullData({
+  }
+
+  static Future<List>> pullData({
     required String apiKey,
     String url = endpointUrl,
   }) async {
@@ -77,8 +81,9 @@ class CloudMaterialSync {
       }
       return mapRow;
     }).toList();
-    }
-    static Future<List>> syncBidirectional({
+  }
+
+  static Future<List>> syncBidirectional({
     required List<dynamic> localRecords,
     required String apiKey,
     String url = endpointUrl,
