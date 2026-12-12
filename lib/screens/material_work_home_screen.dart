@@ -19,6 +19,7 @@ enum PosterTemplateStyle {
   cleanScorecard,
   highImpactBanner,
 }
+
 String modeSatuanBlokLabel(ModeSatuanBlok m) {
   switch (m) {
     case ModeSatuanBlok.ha:
@@ -75,11 +76,21 @@ class MaterialTambahanItem {
   });
 
   double get kebutuhanEfektif => kebutuhan > 0 ? kebutuhan : dosis;
-  double get totalPakai => pakaiShi > pakaiHi ? pakaiShi : (pakaiHi + pakaiShi);
+
+  double get pakaiHiAman =>
+      kebutuhanEfektif > 0 ? pakaiHi.clamp(0.0, kebutuhanEfektif) : (pakaiHi < 0 ? 0.0 : pakaiHi);
+
+  double get pakaiShiAman {
+    final raw = pakaiShi >= pakaiHiAman ? pakaiShi : pakaiHiAman;
+    return kebutuhanEfektif > 0 ? raw.clamp(0.0, kebutuhanEfektif) : (raw < 0 ? 0.0 : raw);
+  }
+
   double get sisaMaterial =>
-      (kebutuhanEfektif - totalPakai) < 0 ? 0 : (kebutuhanEfektif - totalPakai);
-  double get persenPakai =>
-      kebutuhanEfektif <= 0 ? 0 : ((totalPakai / kebutuhanEfektif) * 100);
+      (kebutuhanEfektif - pakaiShiAman) < 0 ? 0.0 : (kebutuhanEfektif - pakaiShiAman);
+
+  double get persenPakai => kebutuhanEfektif <= 0
+      ? 0.0
+      : ((pakaiShiAman / kebutuhanEfektif) * 100.0).clamp(0.0, 100.0);
 
   MaterialTambahanItem copyWith({
     String? nama,
@@ -105,8 +116,8 @@ class MaterialTambahanItem {
         'satuan': satuan,
         'dosis': dosis,
         'kebutuhan': kebutuhan,
-        'pakaiHi': pakaiHi,
-        'pakaiShi': pakaiShi,
+        'pakaiHi': pakaiHiAman,
+        'pakaiShi': pakaiShiAman,
       };
 
   factory MaterialTambahanItem.fromJson(Map<String, dynamic> j) =>
@@ -220,7 +231,6 @@ class MasterMaterialDosis {
         basisDosis: (j['basisDosis'] ?? 'Ha').toString(),
       );
 }
-
 class MasterBlokKerja {
   final String id;
   final String afdeling;
@@ -460,30 +470,91 @@ class MaterialBlokItem {
     return planBlok;
   }
 
+  double get batasMaksRencana => planBlok > 0 ? planBlok : luasEfektif;
+
+  double get realisasiHiAman {
+    final v = realisasiHi < 0 ? 0.0 : realisasiHi;
+    return batasMaksRencana > 0 ? v.clamp(0.0, batasMaksRencana) : v;
+  }
+
+  double get realisasiShiAman {
+    final v = realisasiShi < realisasiHiAman ? realisasiHiAman : realisasiShi;
+    return batasMaksRencana > 0 ? v.clamp(0.0, batasMaksRencana) : v;
+  }
+
+  double get realisasiHaPupukHiAman {
+    final acuanHa = luasEfektif > 0 ? luasEfektif : planBlok;
+    final v = realisasiHaPupukHi < 0 ? 0.0 : realisasiHaPupukHi;
+    return acuanHa > 0 ? v.clamp(0.0, acuanHa) : v;
+  }
+
+  double get realisasiHaPupukShiAman {
+    final acuanHa = luasEfektif > 0 ? luasEfektif : planBlok;
+    final v = realisasiHaPupukShi < realisasiHaPupukHiAman
+        ? realisasiHaPupukHiAman
+        : realisasiHaPupukShi;
+    return acuanHa > 0 ? v.clamp(0.0, acuanHa) : v;
+  }
+
+  int get realisasiPokokHiAman {
+    final v = realisasiPokokHi < 0 ? 0 : realisasiPokokHi;
+    return pokok > 0 ? v.clamp(0, pokok) : v;
+  }
+
+  int get realisasiPokokShiAman {
+    final v = realisasiPokokShi < realisasiPokokHiAman
+        ? realisasiPokokHiAman
+        : realisasiPokokShi;
+    return pokok > 0 ? v.clamp(0, pokok) : v;
+  }
+
+  double get realisasiHiKgAman {
+    final v = realisasiHiKg < 0 ? 0.0 : realisasiHiKg;
+    return batasMaksRencana > 0 ? v.clamp(0.0, batasMaksRencana) : v;
+  }
+
+  double get realisasiShiKgAman {
+    final v = realisasiShiKg < realisasiHiKgAman
+        ? realisasiHiKgAman
+        : realisasiShiKg;
+    return batasMaksRencana > 0 ? v.clamp(0.0, batasMaksRencana) : v;
+  }
+
   double get kebutuhanEfektif =>
       kebutuhanMaterial > 0 ? kebutuhanMaterial : (luasRencana * dosis);
 
-  double get totalPakaiMaterial => pakaiMaterialHi + pakaiMaterialShi;
+  double get pakaiMaterialHiAman {
+    final v = pakaiMaterialHi < 0 ? 0.0 : pakaiMaterialHi;
+    return kebutuhanEfektif > 0 ? v.clamp(0.0, kebutuhanEfektif) : v;
+  }
 
-  double get sisaMaterial =>
-      (kebutuhanEfektif - totalPakaiMaterial) < 0
-          ? 0
-          : (kebutuhanEfektif - totalPakaiMaterial);
+  double get pakaiMaterialShiAman {
+    final v = pakaiMaterialShi < pakaiMaterialHiAman
+        ? pakaiMaterialHiAman
+        : pakaiMaterialShi;
+    return kebutuhanEfektif > 0 ? v.clamp(0.0, kebutuhanEfektif) : v;
+  }
+
+  double get totalPakaiMaterial => pakaiMaterialShiAman;
+
+  double get sisaMaterial => (kebutuhanEfektif - pakaiMaterialShiAman) < 0
+      ? 0.0
+      : (kebutuhanEfektif - pakaiMaterialShiAman);
 
   double get persenMaterial {
-    if (kebutuhanEfektif <= 0) return 0;
-    return (totalPakaiMaterial / kebutuhanEfektif) * 100;
+    if (kebutuhanEfektif <= 0) return 0.0;
+    return ((pakaiMaterialShiAman / kebutuhanEfektif) * 100.0).clamp(0.0, 100.0);
   }
 
   double get sisaHa {
     if (isPemupukan) {
       final acuanHa = luasEfektif > 0 ? luasEfektif : planBlok;
-      final diff = acuanHa - realisasiHaPupukShi;
-      return diff < 0 ? 0 : diff;
+      final diff = acuanHa - realisasiHaPupukShiAman;
+      return diff < 0 ? 0.0 : diff;
     }
     final acuan = planBlok > 0 ? planBlok : luasEfektif;
-    final diff = acuan - realisasiShi;
-    return diff < 0 ? 0 : diff;
+    final diff = acuan - realisasiShiAman;
+    return diff < 0 ? 0.0 : diff;
   }
 
   double get sisaPlan => sisaHa;
@@ -491,19 +562,19 @@ class MaterialBlokItem {
   double get persenLuasan {
     if (isPemupukan) {
       final acuanHa = luasEfektif > 0 ? luasEfektif : planBlok;
-      if (acuanHa <= 0) return 0;
-      return (realisasiHaPupukShi / acuanHa) * 100;
+      if (acuanHa <= 0) return 0.0;
+      return ((realisasiHaPupukShiAman / acuanHa) * 100.0).clamp(0.0, 100.0);
     }
     final acuan = luasRencana > 0 ? luasRencana : planBlok;
-    if (acuan <= 0) return 0;
-    return (realisasiShi / acuan) * 100;
+    if (acuan <= 0) return 0.0;
+    return ((realisasiShiAman / acuan) * 100.0).clamp(0.0, 100.0);
   }
 
   double get persenVsPlan {
     final acuan = planBlok > 0 ? planBlok : luasEfektif;
-    if (acuan <= 0) return 0;
-    final capai = isPemupukan ? realisasiShiKg : realisasiShi;
-    return (capai / acuan) * 100;
+    if (acuan <= 0) return 0.0;
+    final capai = isPemupukan ? realisasiShiKgAman : realisasiShiAman;
+    return ((capai / acuan) * 100.0).clamp(0.0, 100.0);
   }
 
   int get jumlahTk {
@@ -512,8 +583,8 @@ class MaterialBlokItem {
   }
 
   double get outputPerTk {
-    if (jumlahTk <= 0) return 0;
-    final out = isPemupukan ? realisasiHaPupukHi : realisasiHi;
+    if (jumlahTk <= 0) return 0.0;
+    final out = isPemupukan ? realisasiHaPupukHiAman : realisasiHiAman;
     return out / jumlahTk;
   }
 
@@ -530,20 +601,20 @@ class MaterialBlokItem {
         'sph': sph,
         'planBlok': planBlok,
         'satuanPlan': satuanPlan,
-        'realisasiHi': realisasiHi,
-        'realisasiShi': realisasiShi,
-        'realisasiHiKg': realisasiHiKg,
-        'realisasiShiKg': realisasiShiKg,
-        'realisasiPokokHi': realisasiPokokHi,
-            'realisasiPokokShi': realisasiPokokShi,
-        'realisasiHaPupukHi': realisasiHaPupukHi,
-        'realisasiHaPupukShi': realisasiHaPupukShi,
+        'realisasiHi': realisasiHiAman,
+        'realisasiShi': realisasiShiAman,
+        'realisasiHiKg': realisasiHiKgAman,
+        'realisasiShiKg': realisasiShiKgAman,
+        'realisasiPokokHi': realisasiPokokHiAman,
+        'realisasiPokokShi': realisasiPokokShiAman,
+        'realisasiHaPupukHi': realisasiHaPupukHiAman,
+        'realisasiHaPupukShi': realisasiHaPupukShiAman,
         'namaMaterial': namaMaterial,
         'satuanMaterial': satuanMaterial,
         'dosis': dosis,
         'kebutuhanMaterial': kebutuhanMaterial,
-        'pakaiMaterialHi': pakaiMaterialHi,
-        'pakaiMaterialShi': pakaiMaterialShi,
+        'pakaiMaterialHi': pakaiMaterialHiAman,
+        'pakaiMaterialShi': pakaiMaterialShiAman,
         'materialTambahan': materialTambahan.map((e) => e.toJson()).toList(),
         'extraValues': extraValues,
       };
@@ -641,7 +712,8 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
     'Oles Anak Kayu': 'L',
     'Pemupukan': 'Kg',
   };
-    String _activePekerjaan = 'Chemis Gawangan';
+
+  String _activePekerjaan = 'Chemis Gawangan';
   bool _isLoading = true;
   bool _isExporting = false;
   bool _isSyncingCloud = false;
@@ -714,7 +786,7 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
                 nama: 'Triclopyr',
                 satuan: 'L',
                 dosis: 1.0,
-                      basisDosis: 'Ha'),
+                basisDosis: 'Ha'),
             MasterMaterialDosis(
                 id: 'oak2',
                 nama: 'Solar',
@@ -785,6 +857,24 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
 
   bool get _canEditData => !_cloudConfig.lockedByHost || _isHostUnlocked;
 
+  MasterBlokKerja? _cariMasterBlok(String pekerjaan, String blok) {
+    final kb = blok.trim().toUpperCase();
+    if (kb.isEmpty) return null;
+    for (final mb in _masterBlokKerja) {
+      if (mb.afdeling == _afdeling &&
+          mb.pekerjaan == pekerjaan &&
+          mb.kodeBlok.toUpperCase() == kb) {
+        return mb;
+      }
+    }
+    for (final mb in _masterBlokKerja) {
+      if (mb.pekerjaan == pekerjaan && mb.kodeBlok.toUpperCase() == kb) {
+        return mb;
+      }
+    }
+    return null;
+  }
+
   Future<bool> _pastikanBolehUbah({String aksi = 'mengubah data'}) async {
     if (_canEditData) return true;
     final pinCtrl = TextEditingController();
@@ -841,7 +931,11 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
     Map<String, double> _hitungKumulatifSebelumnya({
     required String pekerjaan,
     required String blok,
+    required double batasRencana,
+    required double batasLuasHa,
+    required int batasPokok,
     String? namaMat,
+    double batasKebutuhanMat = 0,
     String? excludeId,
   }) {
     final targetBulan = _bulanKey();
@@ -871,34 +965,72 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
             it.blok.toUpperCase() != blok.toUpperCase()) {
           continue;
         }
-        prevShi += it.realisasiHi;
-        prevShiKg += it.realisasiHiKg;
-        prevPokokShi += it.realisasiPokokHi;
-        prevHaPupukShi += it.realisasiHaPupukHi;
+
+        // Ambil nilai HI valid yang sudah dikunci kapasitas master agar data lama yang keliru tidak terakumulasi ganda
+        final hiValid = batasRencana > 0
+            ? it.realisasiHiAman.clamp(0.0, batasRencana)
+            : (it.realisasiHiAman < 0 ? 0.0 : it.realisasiHiAman);
+        prevShi += hiValid;
+
+        final hiKgValid = batasRencana > 0
+            ? it.realisasiHiKgAman.clamp(0.0, batasRencana)
+            : (it.realisasiHiKgAman < 0 ? 0.0 : it.realisasiHiKgAman);
+        prevShiKg += hiKgValid;
+
+        final pkkValid = batasPokok > 0
+            ? it.realisasiPokokHiAman.clamp(0, batasPokok)
+            : (it.realisasiPokokHiAman < 0 ? 0 : it.realisasiPokokHiAman);
+        prevPokokShi += pkkValid;
+
+        final haPupValid = batasLuasHa > 0
+            ? it.realisasiHaPupukHiAman.clamp(0.0, batasLuasHa)
+            : (it.realisasiHaPupukHiAman < 0 ? 0.0 : it.realisasiHaPupukHiAman);
+        prevHaPupukShi += haPupValid;
 
         if (namaMat != null && namaMat.isNotEmpty) {
           if (it.namaMaterial.toLowerCase() == namaMat.toLowerCase()) {
-            prevPakaiMat += it.pakaiMaterialHi;
+            final mHi = it.pakaiMaterialHiAman < 0 ? 0.0 : it.pakaiMaterialHiAman;
+            prevPakaiMat += batasKebutuhanMat > 0
+                ? mHi.clamp(0.0, batasKebutuhanMat)
+                : mHi;
           }
           for (final m in it.materialTambahan) {
             if (m.nama.toLowerCase() == namaMat.toLowerCase()) {
-              prevPakaiMat += m.pakaiHi;
+              final mHi = m.pakaiHiAman < 0 ? 0.0 : m.pakaiHiAman;
+              prevPakaiMat += batasKebutuhanMat > 0
+                  ? mHi.clamp(0.0, batasKebutuhanMat)
+                  : mHi;
             }
           }
         }
       }
     });
 
-    return {
-      'shi': prevShi,
-      'shiKg': prevShiKg,
-      'pokokShi': prevPokokShi.toDouble(),
-           'haPupukShi': prevHaPupukShi,
-      'pakaiMat': prevPakaiMat,
-    };
-  }
+    final lockedShi = batasRencana > 0
+        ? prevShi.clamp(0.0, batasRencana)
+        : (prevShi < 0 ? 0.0 : prevShi);
+    final lockedShiKg = batasRencana > 0
+        ? prevShiKg.clamp(0.0, batasRencana)
+        : (prevShiKg < 0 ? 0.0 : prevShiKg);
+    final lockedPokokShi = batasPokok > 0
+        ? prevPokokShi.clamp(0, batasPokok)
+        : (prevPokokShi < 0 ? 0 : prevPokokShi);
+    final lockedHaPupShi = batasLuasHa > 0
+        ? prevHaPupukShi.clamp(0.0, batasLuasHa)
+        : (prevHaPupukShi < 0 ? 0.0 : prevHaPupukShi);
+    final lockedMat = batasKebutuhanMat > 0
+        ? prevPakaiMat.clamp(0.0, batasKebutuhanMat)
+        : (prevPakaiMat < 0 ? 0.0 : prevPakaiMat);
 
-  void _sinkronkanDariRealisasiHi({
+    return {
+      'shi': lockedShi,
+      'shiKg': lockedShiKg,
+      'pokokShi': lockedPokokShi.toDouble(),
+      'haPupukShi': lockedHaPupShi,
+      'pakaiMat': lockedMat,
+    };
+    }
+    void _sinkronkanDariRealisasiHi({
     required String pekerjaan,
     required String blok,
     required ModeSatuanBlok modeSatuan,
@@ -906,79 +1038,191 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
     required int pokok,
     required double sph,
     required double rencana,
-    required double hiVal,
+    required TextEditingController hiCtrl,
     required TextEditingController shiCtrl,
-    required double hiKgVal,
+    required TextEditingController hiKgCtrl,
     required TextEditingController shiKgCtrl,
-    required int hiPkkVal,
+    required TextEditingController hiPkkCtrl,
     required TextEditingController shiPkkCtrl,
-    required double hiHaPupukVal,
+    required TextEditingController hiHaPupukCtrl,
     required TextEditingController shiHaPupukCtrl,
     required List<MaterialTambahanItem> materials,
     String? excludeId,
   }) {
+    final mb = _cariMasterBlok(pekerjaan, blok);
+    final batasLuasHa = (mb != null && mb.luasHa > 0)
+        ? mb.luasHa
+        : (luasHa > 0 ? luasHa : 0.0);
+    final batasPokok = (mb != null && mb.pokok > 0)
+        ? mb.pokok
+        : (pokok > 0 ? pokok : 0);
+    final batasRencana = (mb != null && mb.rencanaEfektif > 0)
+        ? mb.rencanaEfektif
+        : (rencana > 0
+            ? rencana
+            : (modeSatuan == ModeSatuanBlok.pokok
+                ? batasPokok.toDouble()
+                : batasLuasHa));
+
     final prev = _hitungKumulatifSebelumnya(
       pekerjaan: pekerjaan,
       blok: blok,
+      batasRencana: batasRencana,
+      batasLuasHa: batasLuasHa,
+      batasPokok: batasPokok,
       excludeId: excludeId,
     );
 
-    final shiBaru = (prev['shi'] ?? 0) + hiVal;
+    double pD(String s) => double.tryParse(s.replaceAll(',', '.').trim()) ?? 0.0;
+    int pI(String s) =>
+        int.tryParse(s.replaceAll(RegExp(r'[^0-9-]'), '')) ?? 0;
+
+    final prevShi = prev['shi'] ?? 0.0;
+    final sisaKuotaRencana =
+        batasRencana > 0 ? math.max(0.0, batasRencana - prevShi) : double.infinity;
+
+    double hiInput = math.max(0.0, pD(hiCtrl.text));
+    if (sisaKuotaRencana.isFinite && hiInput > sisaKuotaRencana) {
+      hiInput = sisaKuotaRencana;
+      hiCtrl.text = hiInput.toStringAsFixed(2);
+    }
+
+    final shiBaru = batasRencana > 0
+        ? (prevShi + hiInput).clamp(0.0, batasRencana)
+        : (prevShi + hiInput);
     shiCtrl.text = shiBaru.toStringAsFixed(2);
 
     final isPup = pekerjaan.toLowerCase().contains('pupuk');
-    double efektHaHi = hiVal;
+    double efektHaHi = hiInput;
+    double rasioCapaianBlok = batasRencana > 0
+        ? (shiBaru / batasRencana).clamp(0.0, 1.0)
+        : 0.0;
+
     if (isPup) {
-      final shiKgBaru = (prev['shiKg'] ?? 0) + hiKgVal;
+      final prevShiKg = prev['shiKg'] ?? 0.0;
+      final sisaKg = batasRencana > 0
+          ? math.max(0.0, batasRencana - prevShiKg)
+          : double.infinity;
+      double hiKgInput = math.max(0.0, pD(hiKgCtrl.text));
+      if (sisaKg.isFinite && hiKgInput > sisaKg) {
+        hiKgInput = sisaKg;
+        hiKgCtrl.text = hiKgInput.toStringAsFixed(2);
+      }
+      final shiKgBaru = batasRencana > 0
+          ? (prevShiKg + hiKgInput).clamp(0.0, batasRencana)
+          : (prevShiKg + hiKgInput);
       shiKgCtrl.text = shiKgBaru.toStringAsFixed(2);
 
-      final shiPkkBaru = ((prev['pokokShi'] ?? 0).round()) + hiPkkVal;
+      final prevPkkShi = (prev['pokokShi'] ?? 0.0).round();
+      final sisaPkk =
+          batasPokok > 0 ? math.max(0, batasPokok - prevPkkShi) : 999999999;
+      int hiPkkInput = math.max(0, pI(hiPkkCtrl.text));
+      if (hiPkkInput > sisaPkk) {
+        hiPkkInput = sisaPkk;
+        hiPkkCtrl.text = hiPkkInput.toString();
+      }
+      final shiPkkBaru = batasPokok > 0
+          ? (prevPkkShi + hiPkkInput).clamp(0, batasPokok)
+          : (prevPkkShi + hiPkkInput);
       shiPkkCtrl.text = shiPkkBaru.toString();
 
-      double haHiAuto = hiHaPupukVal;
+      final prevHaPupShi = prev['haPupukShi'] ?? 0.0;
+      final sisaHaPup = batasLuasHa > 0
+          ? math.max(0.0, batasLuasHa - prevHaPupShi)
+          : double.infinity;
+
+      double haHiAuto = math.max(0.0, pD(hiHaPupukCtrl.text));
       if (haHiAuto <= 0) {
-        if (hiPkkVal > 0 && sph > 0) {
-          haHiAuto = hiPkkVal / sph;
-        } else if (hiKgVal > 0 && rencana > 0 && luasHa > 0) {
-          haHiAuto = (hiKgVal / rencana) * luasHa;
-        } else if (hiVal > 0 && modeSatuan != ModeSatuanBlok.pokok) {
-          haHiAuto = hiVal;
+        if (hiPkkInput > 0 && sph > 0) {
+          haHiAuto = hiPkkInput / sph;
+        } else if (hiKgInput > 0 && batasRencana > 0 && batasLuasHa > 0) {
+          haHiAuto = (hiKgInput / batasRencana) * batasLuasHa;
+        } else if (hiInput > 0 && modeSatuan != ModeSatuanBlok.pokok) {
+          haHiAuto = hiInput;
         }
       }
+      if (sisaHaPup.isFinite && haHiAuto > sisaHaPup) {
+        haHiAuto = sisaHaPup;
+      }
+      hiHaPupukCtrl.text = haHiAuto.toStringAsFixed(2);
       efektHaHi = haHiAuto;
-      final shiHaPupukBaru = (prev['haPupukShi'] ?? 0) + haHiAuto;
+
+      final shiHaPupukBaru = batasLuasHa > 0
+          ? (prevHaPupShi + haHiAuto).clamp(0.0, batasLuasHa)
+          : (prevHaPupShi + haHiAuto);
       shiHaPupukCtrl.text = shiHaPupukBaru.toStringAsFixed(2);
+
+      if (batasRencana > 0 && shiKgBaru > 0) {
+        rasioCapaianBlok = (shiKgBaru / batasRencana).clamp(0.0, 1.0);
+      } else if (batasLuasHa > 0 && shiHaPupukBaru > 0) {
+        rasioCapaianBlok = (shiHaPupukBaru / batasLuasHa).clamp(0.0, 1.0);
+      } else if (batasPokok > 0 && shiPkkBaru > 0) {
+        rasioCapaianBlok = (shiPkkBaru / batasPokok).clamp(0.0, 1.0);
+      }
     }
 
     for (var i = 0; i < materials.length; i++) {
       final m = materials[i];
-      final acuanKeb = modeSatuan == ModeSatuanBlok.pokok
-          ? (pokok > 0 ? pokok.toDouble() : rencana)
-          : (luasHa > 0 ? luasHa : rencana);
-      final kebBaru = acuanKeb * m.dosis;
+      final mbMat = mb?.materialList.firstWhere(
+        (x) => x.nama.toLowerCase() == m.nama.toLowerCase(),
+        orElse: () => MasterMaterialDosis(
+          id: m.id,
+          nama: m.nama,
+          satuan: m.satuan,
+          dosis: m.dosis,
+          basisDosis: m.satuan.toLowerCase() == 'kg' && isPup ? 'Pokok' : 'Ha',
+        ),
+      );
+      final dosisAktif = (mbMat != null && mbMat.dosis > 0) ? mbMat.dosis : m.dosis;
+      final basisAktif = mbMat?.basisDosis ??
+          (m.satuan.toLowerCase() == 'kg' && isPup ? 'Pokok' : 'Ha');
 
-      final acuanHi = isPup
-          ? (hiPkkVal > 0 ? hiPkkVal.toDouble() : efektHaHi)
-          : (modeSatuan == ModeSatuanBlok.pokok && hiPkkVal > 0
-              ? hiPkkVal.toDouble()
-              : hiVal);
-      final pakaiHiBaru = acuanHi * m.dosis;
+      final kebBaru = basisAktif.toLowerCase() == 'pokok'
+          ? ((batasPokok > 0 ? batasPokok.toDouble() : batasRencana) * dosisAktif)
+          : ((batasLuasHa > 0 ? batasLuasHa : batasRencana) * dosisAktif);
+
+      final acuanHi = basisAktif.toLowerCase() == 'pokok'
+          ? (isPup
+              ? (math.max(0, pI(hiPkkCtrl.text))).toDouble()
+              : (hiInput > 0 ? hiInput : efektHaHi))
+          : (isPup ? efektHaHi : hiInput);
+
+      final pakaiHiMentah = math.max(0.0, acuanHi * dosisAktif);
 
       final prevMat = _hitungKumulatifSebelumnya(
         pekerjaan: pekerjaan,
         blok: blok,
+        batasRencana: batasRencana,
+        batasLuasHa: batasLuasHa,
+        batasPokok: batasPokok,
         namaMat: m.nama,
+        batasKebutuhanMat: kebBaru,
         excludeId: excludeId,
       );
-      final pakaiShiBaru = (prevMat['pakaiMat'] ?? 0) + pakaiHiBaru;
+      final prevPakaiMat = prevMat['pakaiMat'] ?? 0.0;
+      final sisaMatKuota =
+          kebBaru > 0 ? math.max(0.0, kebBaru - prevPakaiMat) : double.infinity;
+
+      final pakaiHiBaru = sisaMatKuota.isFinite
+          ? pakaiHiMentah.clamp(0.0, sisaMatKuota)
+          : pakaiHiMentah;
+
+      // SHI material dikunci proporsional terhadap capaian blok & kebutuhan master
+      final shiProporsional =
+          kebBaru > 0 ? (kebBaru * rasioCapaianBlok) : (prevPakaiMat + pakaiHiBaru);
+      final pakaiShiBaru = kebBaru > 0
+          ? math.max(prevPakaiMat + pakaiHiBaru, shiProporsional)
+              .clamp(0.0, kebBaru)
+          : (prevPakaiMat + pakaiHiBaru);
 
       materials[i] = m.copyWith(
+        dosis: dosisAktif,
         kebutuhan: kebBaru,
         pakaiHi: pakaiHiBaru,
         pakaiShi: pakaiShiBaru,
       );
     }
-  }
+    }
     Future<void> _lanjutkanLaporanKeTanggalBerikutnya() async {
     if (!await _pastikanBolehUbah(aksi: 'melanjutkan ke tanggal berikutnya')) {
       return;
@@ -1006,7 +1250,7 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
       final nextMatTamb = src.materialTambahan
           .map((m) => m.copyWith(
                 pakaiHi: 0,
-                pakaiShi: m.totalPakai,
+                pakaiShi: m.pakaiShiAman,
               ))
           .toList();
 
@@ -1024,19 +1268,19 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
         planBlok: src.planBlok,
         satuanPlan: src.satuanPlan,
         realisasiHi: 0,
-        realisasiShi: src.realisasiShi,
+        realisasiShi: src.realisasiShiAman,
         realisasiHiKg: 0,
-        realisasiShiKg: src.realisasiShiKg,
+        realisasiShiKg: src.realisasiShiKgAman,
         realisasiPokokHi: 0,
-        realisasiPokokShi: src.realisasiPokokShi,
+        realisasiPokokShi: src.realisasiPokokShiAman,
         realisasiHaPupukHi: 0,
-        realisasiHaPupukShi: src.realisasiHaPupukShi,
+        realisasiHaPupukShi: src.realisasiHaPupukShiAman,
         namaMaterial: src.namaMaterial,
         satuanMaterial: src.satuanMaterial,
         dosis: src.dosis,
         kebutuhanMaterial: src.kebutuhanEfektif,
         pakaiMaterialHi: 0,
-        pakaiMaterialShi: src.totalPakaiMaterial,
+        pakaiMaterialShi: src.pakaiMaterialShiAman,
         materialTambahan: nextMatTamb,
         extraValues: src.extraValues,
       );
@@ -1072,7 +1316,7 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
         ? _cloudConfig.endpointUrl.trim()
         : CloudMaterialSync.endpointUrl;
     setState(() => _isSyncingCloud = true);
-    
+
     try {
       await _saveData(showSnack: false);
       final remotePayloads = await CloudMaterialSync.syncBidirectional(
@@ -1146,25 +1390,25 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
       luas += r.luasEfektif;
       pokok += r.pokok.toDouble();
       plan += r.planBlok > 0 ? r.planBlok : r.luasEfektif;
-      hi += r.realisasiHi;
-      shi += r.realisasiShi;
+      hi += r.realisasiHiAman;
+      shi += r.realisasiShiAman;
       sisaHa += r.sisaHa;
-      hiKg += r.realisasiHiKg;
-      shiKg += r.realisasiShiKg;
-      pokokHi += r.realisasiPokokHi.toDouble();
-      pokokShi += r.realisasiPokokShi.toDouble();
-      haPupukHi += r.realisasiHaPupukHi;
-      haPupukShi += r.realisasiHaPupukShi;
+      hiKg += r.realisasiHiKgAman;
+      shiKg += r.realisasiShiKgAman;
+      pokokHi += r.realisasiPokokHiAman.toDouble();
+      pokokShi += r.realisasiPokokShiAman.toDouble();
+      haPupukHi += r.realisasiHaPupukHiAman;
+      haPupukShi += r.realisasiHaPupukShiAman;
 
       keb += r.kebutuhanEfektif;
-      pakaiHi += r.pakaiMaterialHi;
-      pakaiShi += r.pakaiMaterialShi;
+      pakaiHi += r.pakaiMaterialHiAman;
+      pakaiShi += r.pakaiMaterialShiAman;
       sisaMat += r.sisaMaterial;
 
       for (final m in r.materialTambahan) {
         keb += m.kebutuhanEfektif;
-        pakaiHi += m.pakaiHi;
-        pakaiShi += m.pakaiShi;
+        pakaiHi += m.pakaiHiAman;
+        pakaiShi += m.pakaiShiAman;
         sisaMat += m.sisaMaterial;
       }
     }
@@ -1172,10 +1416,12 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
     final isPupuk = pekerjaan.toLowerCase().contains('pupuk');
     final acuanLuas = luas > 0 ? luas : plan;
     final capaiLuas = isPupuk ? haPupukShi : shi;
-    final pctLuas = acuanLuas > 0 ? ((capaiLuas / acuanLuas) * 100) : 0.0;
+    final pctLuas = acuanLuas > 0
+        ? ((capaiLuas / acuanLuas) * 100.0).clamp(0.0, 100.0)
+        : 0.0;
 
-    final totalPakaiMat = pakaiHi + pakaiShi;
-    final pctMat = keb > 0 ? ((totalPakaiMat / keb) * 100) : 0.0;
+    final pctMat =
+        keb > 0 ? ((pakaiShi / keb) * 100.0).clamp(0.0, 100.0) : 0.0;
 
     return {
       'luas': luas,
@@ -1193,7 +1439,7 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
       'kebutuhan': keb,
       'pakaiHi': pakaiHi,
       'pakaiShi': pakaiShi,
-      'totalPakai': totalPakaiMat,
+      'totalPakai': pakaiShi,
       'sisaMaterial': sisaMat,
       'persenLuas': pctLuas,
       'persenMaterial': pctMat,
@@ -1251,7 +1497,7 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
               .whereType()
               .map((e) =>
                   MaterialKolomDef.fromJson(Map<String, dynamic>.from(e)))
-                        .where((e) => e.key.isNotEmpty && e.label.isNotEmpty)
+              .where((e) => e.key.isNotEmpty && e.label.isNotEmpty)
               .toList();
         }
         if (root['masterJenisKerja'] is Map) {
@@ -1427,7 +1673,7 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
     });
     await _saveData(showSnack: true);
     }
-      Future<void> _dialogMasterPerJenisKerja() async {
+    Future<void> _dialogMasterPerJenisKerja() async {
     if (!await _pastikanBolehUbah(aksi: 'mengubah master jenis kerja')) {
       return;
     }
@@ -1579,7 +1825,7 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
                         ),
                       ],
                     ),
-                                        const SizedBox(height: 10),
+                    const SizedBox(height: 10),
                     const Text('Opsi Blok (Ha / Pokok / Keduanya) & Rencana',
                         style: TextStyle(
                             fontSize: 12,
@@ -1609,7 +1855,7 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
                               m == ModeSatuanBlok.pokok ? 'Pokok' : 'Ha';
                         });
                       },
-                                     ),
+                    ),
                     const SizedBox(height: 8),
                     Row(
                       children: [
@@ -1642,9 +1888,9 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
                           ),
                       ],
                     ),
-                    if (modeAktif == ModeSatuanBlok.pokok ||
+                                        if (modeAktif == ModeSatuanBlok.pokok ||
                         modeAktif == ModeSatuanBlok.haDanPokok) ...[
-                                        const SizedBox(height: 8),
+                      const SizedBox(height: 8),
                       TextField(
                         controller: pokokCtrl,
                         keyboardType: TextInputType.number,
@@ -1787,7 +2033,7 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
                             onChanged: (v) {
                               if (v != null) setModal(() => matBasis = v);
                             },
-                                                   ),
+                          ),
                         ),
                       ],
                     ),
@@ -1948,8 +2194,8 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
         },
       ),
     );
-      }
-      Future<void> _dialogFormBlokMenyesuaikanMaster({
+    }
+    Future<void> _dialogFormBlokMenyesuaikanMaster({
     MaterialBlokItem? existing,
   }) async {
     if (!await _pastikanBolehUbah(
@@ -1988,21 +2234,21 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
         text: existing?.satuanPlan ?? cfg.defaultSatuanRencana);
 
     final hiCtrl = TextEditingController(
-        text: existing != null ? existing.realisasiHi.toString() : '0');
+        text: existing != null ? existing.realisasiHiAman.toStringAsFixed(2) : '0.00');
     final shiCtrl = TextEditingController(
-        text: existing != null ? existing.realisasiShi.toString() : '0');
+        text: existing != null ? existing.realisasiShiAman.toStringAsFixed(2) : '0.00');
     final hiKgCtrl = TextEditingController(
-        text: existing != null ? existing.realisasiHiKg.toString() : '0');
+        text: existing != null ? existing.realisasiHiKgAman.toStringAsFixed(2) : '0.00');
     final shiKgCtrl = TextEditingController(
-        text: existing != null ? existing.realisasiShiKg.toString() : '0');
+        text: existing != null ? existing.realisasiShiKgAman.toStringAsFixed(2) : '0.00');
     final hiPkkCtrl = TextEditingController(
-        text: existing != null ? existing.realisasiPokokHi.toString() : '0');
+        text: existing != null ? existing.realisasiPokokHiAman.toString() : '0');
     final shiPkkCtrl = TextEditingController(
-        text: existing != null ? existing.realisasiPokokShi.toString() : '0');
+        text: existing != null ? existing.realisasiPokokShiAman.toString() : '0');
     final hiHaPupukCtrl = TextEditingController(
-        text: existing != null ? existing.realisasiHaPupukHi.toString() : '0');
+        text: existing != null ? existing.realisasiHaPupukHiAman.toStringAsFixed(2) : '0.00');
     final shiHaPupukCtrl = TextEditingController(
-        text: existing != null ? existing.realisasiHaPupukShi.toString() : '0');
+        text: existing != null ? existing.realisasiHaPupukShiAman.toStringAsFixed(2) : '0.00');
 
     List<MaterialTambahanItem> inputMaterials = existing != null
         ? [
@@ -2012,8 +2258,8 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
               satuan: existing.satuanMaterial,
               dosis: existing.dosis,
               kebutuhan: existing.kebutuhanEfektif,
-              pakaiHi: existing.pakaiMaterialHi,
-              pakaiShi: existing.pakaiMaterialShi,
+              pakaiHi: existing.pakaiMaterialHiAman,
+              pakaiShi: existing.pakaiMaterialShiAman,
             ),
             ...existing.materialTambahan.map((m) => m.copyWith()),
           ]
@@ -2043,13 +2289,13 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
         pokok: pI(pokokCtrl.text),
         sph: pD(sphCtrl.text),
         rencana: pD(rencanaCtrl.text),
-        hiVal: pD(hiCtrl.text),
+        hiCtrl: hiCtrl,
         shiCtrl: shiCtrl,
-        hiKgVal: pD(hiKgCtrl.text),
+        hiKgCtrl: hiKgCtrl,
         shiKgCtrl: shiKgCtrl,
-        hiPkkVal: pI(hiPkkCtrl.text),
+        hiPkkCtrl: hiPkkCtrl,
         shiPkkCtrl: shiPkkCtrl,
-        hiHaPupukVal: pD(hiHaPupukCtrl.text),
+        hiHaPupukCtrl: hiHaPupukCtrl,
         shiHaPupukCtrl: shiHaPupukCtrl,
         materials: inputMaterials,
         excludeId: existing?.id,
@@ -2144,7 +2390,8 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
           ],
         ),
       );
-           if (ok != true || nCtrl.text.trim().isEmpty) return;
+
+      if (ok != true || nCtrl.text.trim().isEmpty) return;
       setModal(() {
         inputMaterials.add(
           MaterialTambahanItem(
@@ -2160,8 +2407,7 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
         sinkronOtomatis();
       });
     }
-
-    final saved = await showDialog<bool>(
+          final saved = await showDialog<bool>(
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (innerCtx, setModal) {
@@ -2323,7 +2569,7 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
                       ),
                       const SizedBox(width: 8),
                       SizedBox(
-                                      width: 90,
+                        width: 90,
                         child: TextField(
                           controller: satuanRenCtrl,
                           decoration: const InputDecoration(
@@ -2433,7 +2679,7 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
                         Expanded(
                           child: TextField(
                             controller: hiHaPupukCtrl,
-            keyboardType: const TextInputType.numberWithOptions(
+                            keyboardType: const TextInputType.numberWithOptions(
                                 decimal: true),
                             onChanged: (_) => setModal(sinkronOtomatis),
                             decoration: const InputDecoration(
@@ -2502,11 +2748,11 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
                                       color: Colors.red, size: 16),
                                   onPressed: () => setModal(
                                       () => inputMaterials.removeAt(i)),
-                                                               ),
+                                ),
                               ],
                             ),
                             Text(
-                              'Keb: ${_fmtNum(m.kebutuhanEfektif)} ${m.satuan} | HI/SHI: ${_fmtNum(m.pakaiHi)} / ${_fmtNum(m.pakaiShi)} ${m.satuan} | Sisa: ${_fmtNum(m.sisaMaterial)} ${m.satuan}',
+                              'Keb: ${_fmtNum(m.kebutuhanEfektif)} ${m.satuan} | HI/SHI: ${_fmtNum(m.pakaiHiAman)} / ${_fmtNum(m.pakaiShiAman)} ${m.satuan} | Sisa: ${_fmtNum(m.sisaMaterial)} ${m.satuan}',
                               style: const TextStyle(
                                   fontSize: 11, color: Color(0xFFB45309)),
                             ),
@@ -2535,6 +2781,8 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
     final kode = blokCtrl.text.trim().toUpperCase();
     if (kode.isEmpty) return;
 
+    sinkronOtomatis();
+
     final utama = inputMaterials.isNotEmpty
         ? inputMaterials.first
         : const MaterialTambahanItem(
@@ -2550,7 +2798,14 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
         ? inputMaterials.sublist(1)
         : const <MaterialTambahanItem>[];
 
-    final itemBaru = MaterialBlokItem(
+    final mb = _cariMasterBlok(pek, kode);
+    final luasFinal = (mb != null && mb.luasHa > 0) ? mb.luasHa : pD(luasHaCtrl.text);
+    final pokokFinal = (mb != null && mb.pokok > 0) ? mb.pokok : pI(pokokCtrl.text);
+    final planFinal = (mb != null && mb.rencanaEfektif > 0)
+        ? mb.rencanaEfektif
+        : pD(rencanaCtrl.text);
+
+    final rawItem = MaterialBlokItem(
       id: existing?.id ??
           '${pek}_${kode}_${DateTime.now().millisecondsSinceEpoch}',
       tanggal: DateFormat('dd-MM-yyyy').format(_tanggal),
@@ -2559,10 +2814,10 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
       pekerjaan: pek,
       blok: kode,
       modeSatuan: modeSatuan,
-      luasHa: pD(luasHaCtrl.text),
-      pokok: pI(pokokCtrl.text),
+      luasHa: luasFinal,
+      pokok: pokokFinal,
       sph: pD(sphCtrl.text),
-      planBlok: pD(rencanaCtrl.text),
+      planBlok: planFinal,
       satuanPlan: satuanRenCtrl.text.trim().isEmpty
           ? (modeSatuan == ModeSatuanBlok.pokok ? 'Pokok' : 'Ha')
           : satuanRenCtrl.text.trim(),
@@ -2578,10 +2833,12 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
       satuanMaterial: utama.satuan,
       dosis: utama.dosis,
       kebutuhanMaterial: utama.kebutuhanEfektif,
-      pakaiMaterialHi: utama.pakaiHi,
-      pakaiMaterialShi: utama.pakaiShi,
+      pakaiMaterialHi: utama.pakaiHiAman,
+      pakaiMaterialShi: utama.pakaiShiAman,
       materialTambahan: tambahan,
     );
+
+    final itemBaru = MaterialBlokItem.fromJson(rawItem.toJson());
 
     setState(() {
       _kemandoran = kem;
@@ -2681,14 +2938,14 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
         id: 'utama_${item.id}',
         nama: item.namaMaterial.trim().isEmpty
             ? 'Material 1'
-                    : item.namaMaterial.trim(),
+            : item.namaMaterial.trim(),
         satuan: item.satuanMaterial.trim().isEmpty
             ? (item.isPemupukan ? 'Kg' : 'L')
             : item.satuanMaterial.trim(),
         dosis: item.dosis,
         kebutuhan: item.kebutuhanEfektif,
-        pakaiHi: item.pakaiMaterialHi,
-        pakaiShi: item.pakaiMaterialShi,
+        pakaiHi: item.pakaiMaterialHiAman,
+        pakaiShi: item.pakaiMaterialShiAman,
       ),
       ...item.materialTambahan,
     ];
@@ -2699,25 +2956,14 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
         ? (item.luasEfektif > 0 ? item.luasEfektif : item.planBlok)
         : (item.luasRencana > 0 ? item.luasRencana : item.planBlok);
     final realShi =
-        item.isPemupukan ? item.realisasiHaPupukShi : item.realisasiShi;
+        item.isPemupukan ? item.realisasiHaPupukShiAman : item.realisasiShiAman;
     final sisa = rencana - realShi;
     return sisa < 0 ? 0.0 : sisa;
   }
 
   double _sisaMaterialBlok(MaterialBlokItem item, MaterialTambahanItem mat) {
-    final rencanaLuas = item.isPemupukan
-        ? (item.luasEfektif > 0 ? item.luasEfektif : item.planBlok)
-        : (item.luasRencana > 0 ? item.luasRencana : item.planBlok);
-    final sisaLuas = _sisaLuasBlok(item);
-
-    if (rencanaLuas > 0 && mat.kebutuhanEfektif > 0) {
-      final rasio = (sisaLuas / rencanaLuas).clamp(0.0, 1.0);
-      return mat.kebutuhanEfektif * rasio;
-    }
-    if (mat.dosis > 0 && sisaLuas > 0) {
-      return sisaLuas * mat.dosis;
-    }
-    return mat.sisaMaterial;
+    final sisa = mat.kebutuhanEfektif - mat.pakaiShiAman;
+    return sisa < 0 ? 0.0 : sisa;
   }
 
   bool _isBlokSelesai100(MaterialBlokItem item) {
@@ -2725,9 +2971,9 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
     final acuan = isPup
         ? (item.luasEfektif > 0 ? item.luasEfektif : item.planBlok)
         : (item.luasRencana > 0 ? item.luasRencana : item.planBlok);
-    final capai = isPup ? item.realisasiHaPupukShi : item.realisasiShi;
+    final capai = isPup ? item.realisasiHaPupukShiAman : item.realisasiShiAman;
     if (acuan <= 0) return capai > 0;
-    return ((capai / acuan) * 100.0) >= 100.0;
+    return ((capai / acuan) * 100.0) >= 99.99;
   }
 
   double _persenBlokDikerjakan(MaterialBlokItem item) {
@@ -2735,14 +2981,14 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
     final acuan = isPup
         ? (item.luasEfektif > 0 ? item.luasEfektif : item.planBlok)
         : (item.luasRencana > 0 ? item.luasRencana : item.planBlok);
-    final capai = isPup ? item.realisasiHaPupukShi : item.realisasiShi;
+    final capai = isPup ? item.realisasiHaPupukShiAman : item.realisasiShiAman;
     if (acuan <= 0) return capai > 0 ? 100.0 : 0.0;
     return ((capai / acuan) * 100.0).clamp(0.0, 100.0);
   }
 
   String _labelStatusBlok(MaterialBlokItem item) {
     final pct = _persenBlokDikerjakan(item);
-    if (pct >= 100.0) return 'Selesai (100%)';
+    if (pct >= 99.99) return 'Selesai (100%)';
     return 'Progres (${_fmtNum(pct, dec: 1)}%)';
   }
 
@@ -2750,7 +2996,7 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
     final mats = _materialBlokLengkap(item);
     return mats.map((m) {
       final sisaMat = _sisaMaterialBlok(item, m);
-      return '${m.nama} HI/SHI ${_fmtNum(m.pakaiHi)} / ${_fmtNum(m.pakaiShi)} ${m.satuan} (Sisa ${_fmtNum(sisaMat)} ${m.satuan})';
+      return '${m.nama} HI/SHI ${_fmtNum(m.pakaiHiAman)} / ${_fmtNum(m.pakaiShiAman)} ${m.satuan} (Sisa ${_fmtNum(sisaMat)} ${m.satuan})';
     }).join(' · ');
   }
     void _tulisKartuBlokWa(StringBuffer buf, MaterialBlokItem item) {
@@ -2758,34 +3004,33 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
     final rencanaHa = isPup
         ? (item.luasEfektif > 0 ? item.luasEfektif : item.planBlok)
         : (item.luasRencana > 0 ? item.luasRencana : item.planBlok);
-    final hiHa = isPup ? item.realisasiHaPupukHi : item.realisasiHi;
-    final shiHa = isPup ? item.realisasiHaPupukShi : item.realisasiShi;
+    final hiHa = isPup ? item.realisasiHaPupukHiAman : item.realisasiHiAman;
+    final shiHa = isPup ? item.realisasiHaPupukShiAman : item.realisasiShiAman;
     final sisaHa = _sisaLuasBlok(item);
+    final pct = _persenBlokDikerjakan(item);
     final status = _labelStatusBlok(item);
     final mats = _materialBlokLengkap(item);
 
     buf.writeln();
-    buf.writeln('Blok : *${item.blok}* — *$status*');
-    buf.writeln('Luas Rencana : ${_fmtNum(rencanaHa)} Ha');
-    buf.writeln('Realisasi HI / SHI : ${_fmtNum(hiHa)} / ${_fmtNum(shiHa)} Ha');
+    buf.writeln('• Blok *${item.blok}* (${item.kemandoran}) — *$status*');
+    buf.writeln('  Rencana : ${_fmtNum(rencanaHa)} Ha | Capaian : ${_fmtNum(pct, dec: 1)}%');
+    buf.writeln('  HI / SHI : ${_fmtNum(hiHa)} / ${_fmtNum(shiHa)} Ha | Sisa : ${_fmtNum(sisaHa)} Ha');
     if (isPup) {
       buf.writeln(
-        'Realisasi Pokok HI / SHI : ${_fmtInt(item.realisasiPokokHi)} / ${_fmtInt(item.realisasiPokokShi)} Pokok',
+        '  Pokok HI / SHI : ${_fmtInt(item.realisasiPokokHiAman)} / ${_fmtInt(item.realisasiPokokShiAman)} Pokok',
       );
       buf.writeln(
-        'Realisasi Kg HI / SHI : ${_fmtNum(item.realisasiHiKg)} / ${_fmtNum(item.realisasiShiKg)} Kg',
+        '  Kg HI / SHI : ${_fmtNum(item.realisasiHiKgAman)} / ${_fmtNum(item.realisasiShiKgAman)} Kg',
       );
     }
-    buf.writeln('Sisa : ${_fmtNum(sisaHa)} Ha');
-    buf.writeln();
-    buf.writeln('Penggunaan Material');
+    buf.writeln('  Material :');
 
     for (var i = 0; i < mats.length; i++) {
       final m = mats[i];
       final sisaMat = _sisaMaterialBlok(item, m);
-      final labelDosis = isPup ? 'Dosis/Pokok' : 'Dosis/Ha';
+      final labelDosis = isPup ? 'Dosis/Pkk' : 'Dosis/Ha';
       buf.writeln(
-        '${i + 1}. ${m.nama} | $labelDosis: ${_fmtNum(m.dosis)} ${m.satuan} | Keb: ${_fmtNum(m.kebutuhanEfektif)} ${m.satuan} | HI/SHI: ${_fmtNum(m.pakaiHi)} / ${_fmtNum(m.pakaiShi)} ${m.satuan} | Sisa: ${_fmtNum(sisaMat)} ${m.satuan}',
+        '    ${i + 1}) ${m.nama} ($labelDosis ${_fmtNum(m.dosis)} ${m.satuan}) → Keb ${_fmtNum(m.kebutuhanEfektif)} ${m.satuan} | HI/SHI ${_fmtNum(m.pakaiHiAman)}/${_fmtNum(m.pakaiShiAman)} ${m.satuan} | Sisa ${_fmtNum(sisaMat)} ${m.satuan}',
       );
     }
   }
@@ -2805,18 +3050,21 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
     );
     final hiHa = rows.fold<double>(
       0.0,
-      (acc, r) => acc + (isPup ? r.realisasiHaPupukHi : r.realisasiHi),
+      (acc, r) => acc + (isPup ? r.realisasiHaPupukHiAman : r.realisasiHiAman),
     );
     final shiHa = rows.fold<double>(
       0.0,
-      (acc, r) => acc + (isPup ? r.realisasiHaPupukShi : r.realisasiShi),
+      (acc, r) => acc + (isPup ? r.realisasiHaPupukShiAman : r.realisasiShiAman),
     );
     final sisaHa = (luasRencana - shiHa) < 0 ? 0.0 : (luasRencana - shiHa);
+    final pctCapaian = luasRencana > 0
+        ? ((shiHa / luasRencana) * 100.0).clamp(0.0, 100.0)
+        : 0.0;
 
-    final pokokHi = rows.fold<int>(0, (acc, r) => acc + r.realisasiPokokHi);
-    final pokokShi = rows.fold<int>(0, (acc, r) => acc + r.realisasiPokokShi);
-    final kgHi = rows.fold<double>(0.0, (acc, r) => acc + r.realisasiHiKg);
-    final kgShi = rows.fold<double>(0.0, (acc, r) => acc + r.realisasiShiKg);
+    final pokokHi = rows.fold<int>(0, (acc, r) => acc + r.realisasiPokokHiAman);
+    final pokokShi = rows.fold<int>(0, (acc, r) => acc + r.realisasiPokokShiAman);
+    final kgHi = rows.fold<double>(0.0, (acc, r) => acc + r.realisasiHiKgAman);
+    final kgShi = rows.fold<double>(0.0, (acc, r) => acc + r.realisasiShiKgAman);
 
     final Map<String, Map<String, dynamic>> rekapMat = {};
     for (final r in rows) {
@@ -2836,71 +3084,85 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
         );
         rekapMat[key]!['keb'] =
             (rekapMat[key]!['keb'] as double) + m.kebutuhanEfektif;
-        rekapMat[key]!['hi'] = (rekapMat[key]!['hi'] as double) + m.pakaiHi;
-        rekapMat[key]!['shi'] = (rekapMat[key]!['shi'] as double) + m.pakaiShi;
+        rekapMat[key]!['hi'] =
+            (rekapMat[key]!['hi'] as double) + m.pakaiHiAman;
+        rekapMat[key]!['shi'] =
+            (rekapMat[key]!['shi'] as double) + m.pakaiShiAman;
         rekapMat[key]!['sisa'] =
             (rekapMat[key]!['sisa'] as double) + _sisaMaterialBlok(r, m);
       }
     }
 
-    buf.writeln('*LAPORAN REALISASI KERJA — $judul*');
+    buf.writeln('*LAPORAN REALISASI — $judul*');
     buf.writeln('Tanggal     : $tglGaris');
-    buf.writeln('Unit / Kebun: $_afdeling');
+    buf.writeln('Afdeling    : $_afdeling');
     buf.writeln('Kemandoran  : $_kemandoran');
-    buf.writeln();
-    buf.writeln('*Realisasi*');
-    buf.writeln('Blok         : ${rows.map((e) => e.blok).toSet().join(', ')}');
-    buf.writeln('Luas Rencana : ${_fmtNum(luasRencana)} Ha');
-    buf.writeln(
-        'Realisasi HI / SHI : ${_fmtNum(hiHa)} / ${_fmtNum(shiHa)} Ha');
+    buf.writeln('────────────────────────');
+    buf.writeln('*1. RINGKASAN LUASAN & CAPAIAN*');
+    buf.writeln('• Blok        : ${rows.map((e) => e.blok).toSet().join(', ')}');
+    buf.writeln('• Luas Plan   : ${_fmtNum(luasRencana)} Ha');
+    buf.writeln('• HI / SHI    : ${_fmtNum(hiHa)} / ${_fmtNum(shiHa)} Ha');
     if (isPup) {
       buf.writeln(
-        'Realisasi Pokok HI / SHI : ${_fmtInt(pokokHi)} / ${_fmtInt(pokokShi)} Pokok',
+        '• Pokok HI/SHI: ${_fmtInt(pokokHi)} / ${_fmtInt(pokokShi)} Pokok',
       );
       buf.writeln(
-        'Realisasi Kg HI / SHI : ${_fmtNum(kgHi)} / ${_fmtNum(kgShi)} Kg',
+        '• Kg HI / SHI : ${_fmtNum(kgHi)} / ${_fmtNum(kgShi)} Kg',
       );
-         }
-    buf.writeln('Sisa         : ${_fmtNum(sisaHa)} Ha');
+    }
+    buf.writeln(
+      '• Sisa / % Cap: ${_fmtNum(sisaHa)} Ha (${_fmtNum(pctCapaian, dec: 1)}%)',
+    );
     buf.writeln();
-    buf.writeln('*Penggunaan Material*');
+    buf.writeln('*2. PEMAKAIAN & SISA MATERIAL*');
 
-    var noMat = 1;
-    for (final entry in rekapMat.values) {
-      final nama = entry['nama'] as String;
-      final satuan = entry['satuan'] as String;
-      final dosis = entry['dosis'] as double;
-      final keb = entry['keb'] as double;
-      final hiMat = entry['hi'] as double;
-      final shiMat = entry['shi'] as double;
-      final sisaMat = entry['sisa'] as double;
-      final labelDosis = isPup ? 'Dosis/Pokok' : 'Dosis/Ha';
+    if (rekapMat.isEmpty) {
+      buf.writeln('- Belum ada pemakaian material.');
+    } else {
+      var noMat = 1;
+      for (final entry in rekapMat.values) {
+        final nama = entry['nama'] as String;
+        final satuan = entry['satuan'] as String;
+        final dosis = entry['dosis'] as double;
+        final keb = entry['keb'] as double;
+        final hiMat = entry['hi'] as double;
+        final shiMat = entry['shi'] as double;
+        final sisaMat = entry['sisa'] as double;
+        final labelDosis = isPup ? 'Dosis/Pkk' : 'Dosis/Ha';
 
-      buf.writeln(
-        '$noMat. $nama | $labelDosis: ${_fmtNum(dosis)} $satuan | Keb: ${_fmtNum(keb)} $satuan | HI/SHI: ${_fmtNum(hiMat)} / ${_fmtNum(shiMat)} $satuan | Sisa: ${_fmtNum(sisaMat)} $satuan',
-      );
-      noMat++;
+        buf.writeln(
+          '$noMat. *$nama* ($labelDosis ${_fmtNum(dosis)} $satuan)',
+        );
+        buf.writeln(
+          '   Keb: ${_fmtNum(keb)} $satuan | HI/SHI: ${_fmtNum(hiMat)}/${_fmtNum(shiMat)} $satuan | Sisa: ${_fmtNum(sisaMat)} $satuan',
+        );
+        noMat++;
+      }
     }
 
     buf.writeln();
-    buf.writeln('*Rincian Blok Terealisasi*');
-    for (final r in rows) {
-      _tulisKartuBlokWa(buf, r);
+    buf.writeln('*3. RINCIAN PER BLOK*');
+    if (rows.isEmpty) {
+      buf.writeln('- Belum ada blok terealisasi.');
+    } else {
+      for (final r in rows) {
+        _tulisKartuBlokWa(buf, r);
+      }
     }
   }
-
-  String _susunLaporanHarianWa() {
+    String _susunLaporanHarianWa() {
     final tglGaris = DateFormat('dd-MM-yyyy').format(_tanggal);
     final rows = _semuaBlokRiwayatAfdeling();
     final buf = StringBuffer()
       ..writeln('*LAPORAN HARIAN OPERASIONAL (HI)*')
       ..writeln('Tanggal     : $tglGaris')
-      ..writeln('Unit / Kebun: $_afdeling')
+      ..writeln('Afdeling    : $_afdeling')
       ..writeln('Kemandoran  : $_kemandoran')
-      ..writeln()
-      ..writeln('*A. RINGKASAN REALISASI HARI INI (HI)*');
+      ..writeln('────────────────────────')
+      ..writeln('*RINGKASAN REALISASI HARI INI (HI)*');
 
     var adaData = false;
+    var no = 1;
     for (final p in _jenisPekerjaan) {
       final rowsP = rows.where((r) => r.pekerjaan == p).toList();
       if (rowsP.isEmpty) continue;
@@ -2908,26 +3170,44 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
       final isPup = p.toLowerCase().contains('pupuk');
       final haHi = rowsP.fold<double>(
         0.0,
-        (a, r) => a + (isPup ? r.realisasiHaPupukHi : r.realisasiHi),
+        (a, r) => a + (isPup ? r.realisasiHaPupukHiAman : r.realisasiHiAman),
       );
-      final pokokHi = rowsP.fold<int>(0, (a, r) => a + r.realisasiPokokHi);
-      final kgHi = rowsP.fold<double>(0.0, (a, r) => a + r.realisasiHiKg);
-      final jmlBlok = rowsP.map((r) => r.blok).toSet().length;
+      final haShi = rowsP.fold<double>(
+        0.0,
+        (a, r) => a + (isPup ? r.realisasiHaPupukShiAman : r.realisasiShiAman),
+      );
+      final rencanaHa = rowsP.fold<double>(
+        0.0,
+        (a, r) => a + (isPup ? r.luasEfektif : r.luasRencana),
+      );
+      final sisaHa = (rencanaHa - haShi) < 0 ? 0.0 : (rencanaHa - haShi);
+      final pct = rencanaHa > 0
+          ? ((haShi / rencanaHa) * 100.0).clamp(0.0, 100.0)
+          : 0.0;
+      final pokokHi =
+          rowsP.fold<int>(0, (a, r) => a + r.realisasiPokokHiAman);
+      final kgHi =
+          rowsP.fold<double>(0.0, (a, r) => a + r.realisasiHiKgAman);
+      final blokStr = rowsP.map((r) => r.blok).toSet().join(', ');
       final label = _judulHeaderWa(p);
 
+      buf.writeln();
+      buf.writeln('$no. *$label* ($blokStr)');
+      no++;
       if (isPup || pokokHi > 0 || kgHi > 0) {
         buf.writeln(
-          '• $label : ${_fmtNum(haHi)} Ha / ${_fmtInt(pokokHi)} Pokok / ${_fmtNum(kgHi)} Kg ($jmlBlok Blok)',
+          '   • HI : ${_fmtNum(haHi)} Ha / ${_fmtInt(pokokHi)} Pokok / ${_fmtNum(kgHi)} Kg',
         );
       } else {
-        buf.writeln(
-          '• $label : ${_fmtNum(haHi)} Ha ($jmlBlok Blok)',
-        );
+        buf.writeln('   • HI : ${_fmtNum(haHi)} Ha');
       }
+      buf.writeln(
+        '   • SHI / Sisa : ${_fmtNum(haShi)} / ${_fmtNum(sisaHa)} Ha (${_fmtNum(pct, dec: 1)}%)',
+      );
     }
 
     if (!adaData) {
-      buf.writeln('- Belum ada data realisasi.');
+      buf.writeln('- Belum ada data realisasi hari ini.');
     }
 
     return buf.toString().trim();
@@ -2943,19 +3223,29 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
   String _susunLaporanTotalPerJenisKerjaWa() {
     final semuaRows = _semuaBlokRiwayatAfdeling();
     final buf = StringBuffer();
-    var pertama = true;
+    var ada = false;
 
     for (final p in _jenisPekerjaan) {
       final rowsP = semuaRows.where((r) => r.pekerjaan == p).toList();
       if (rowsP.isEmpty) continue;
-      if (!pertama) {
+      if (ada) {
         buf.writeln();
         buf.writeln('════════════════════════');
         buf.writeln();
       }
-      pertama = false;
+      ada = true;
       _tulisLaporanHarianItem(buf, p, rowsP);
     }
+
+    if (!ada) {
+      final tglGaris = DateFormat('dd-MM-yyyy').format(_tanggal);
+      buf.writeln('*LAPORAN TOTAL PER JENIS KERJA*');
+      buf.writeln('Tanggal     : $tglGaris');
+      buf.writeln('Afdeling    : $_afdeling');
+      buf.writeln('Kemandoran  : $_kemandoran');
+      buf.writeln('- Belum ada data realisasi.');
+    }
+
     return buf.toString().trim();
   }
 
@@ -2963,15 +3253,18 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
     final tglGaris = DateFormat('dd-MM-yyyy').format(_tanggal);
     final semuaRows = _semuaBlokRiwayatAfdeling();
     final buf = StringBuffer()
-      ..writeln('*LAPORAN TOTAL MASING-MASING ITEM KERJA*')
+      ..writeln('*REKAP TOTAL MASING-MASING ITEM KERJA*')
       ..writeln('Tanggal     : $tglGaris')
-      ..writeln('Unit / Kebun: $_afdeling')
-      ..writeln('Kemandoran  : $_kemandoran');
+      ..writeln('Afdeling    : $_afdeling')
+      ..writeln('Kemandoran  : $_kemandoran')
+      ..writeln('════════════════════════');
 
     var no = 1;
+    var ada = false;
     for (final p in _jenisPekerjaan) {
       final rowsP = semuaRows.where((r) => r.pekerjaan == p).toList();
       if (rowsP.isEmpty) continue;
+      ada = true;
 
       final isPup = p.toLowerCase().contains('pupuk');
       final luasRencana = rowsP.fold<double>(
@@ -2980,14 +3273,20 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
       );
       final hiHa = rowsP.fold<double>(
         0.0,
-        (acc, r) => acc + (isPup ? r.realisasiHaPupukHi : r.realisasiHi),
+        (acc, r) => acc + (isPup ? r.realisasiHaPupukHiAman : r.realisasiHiAman),
       );
       final shiHa = rowsP.fold<double>(
         0.0,
-        (acc, r) => acc + (isPup ? r.realisasiHaPupukShi : r.realisasiShi),
+        (acc, r) => acc + (isPup ? r.realisasiHaPupukShiAman : r.realisasiShiAman),
       );
-      final hiPokok = rowsP.fold<int>(0, (acc, r) => acc + r.realisasiPokokHi);
-      final shiPokok = rowsP.fold<int>(0, (acc, r) => acc + r.realisasiPokokShi);
+      final sisaHa = (luasRencana - shiHa) < 0 ? 0.0 : (luasRencana - shiHa);
+      final pct = luasRencana > 0
+          ? ((shiHa / luasRencana) * 100.0).clamp(0.0, 100.0)
+          : 0.0;
+      final hiPokok =
+          rowsP.fold<int>(0, (acc, r) => acc + r.realisasiPokokHiAman);
+      final shiPokok =
+          rowsP.fold<int>(0, (acc, r) => acc + r.realisasiPokokShiAman);
 
       final Map<String, Map<String, dynamic>> matTotal = {};
       for (final r in rowsP) {
@@ -2998,48 +3297,53 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
             () => {
               'nama': m.nama,
               'satuan': m.satuan,
+              'keb': 0.0,
               'hi': 0.0,
               'shi': 0.0,
               'sisa': 0.0,
             },
           );
-          matTotal[k]!['hi'] = (matTotal[k]!['hi'] as double) + m.pakaiHi;
-          matTotal[k]!['shi'] = (matTotal[k]!['shi'] as double) + m.pakaiShi;
+          matTotal[k]!['keb'] =
+              (matTotal[k]!['keb'] as double) + m.kebutuhanEfektif;
+          matTotal[k]!['hi'] =
+              (matTotal[k]!['hi'] as double) + m.pakaiHiAman;
+          matTotal[k]!['shi'] =
+              (matTotal[k]!['shi'] as double) + m.pakaiShiAman;
           matTotal[k]!['sisa'] =
               (matTotal[k]!['sisa'] as double) + _sisaMaterialBlok(r, m);
         }
       }
 
       buf.writeln();
-      buf.writeln('*$no. ${_judulHeaderWa(p)}*');
+      buf.writeln('*$no. ${_judulHeaderWa(p)}* (${rowsP.map((e) => e.blok).toSet().join(', ')})');
       no++;
-      buf.writeln('Luasan Rencana          : ${_fmtNum(luasRencana)} Ha');
-      buf.writeln(
-          'Realisasi HI & SHI (Ha) : ${_fmtNum(hiHa)} / ${_fmtNum(shiHa)} Ha');
+      buf.writeln('• Plan / Sisa : ${_fmtNum(luasRencana)} / ${_fmtNum(sisaHa)} Ha (${_fmtNum(pct, dec: 1)}%)');
+      buf.writeln('• HI / SHI Ha : ${_fmtNum(hiHa)} / ${_fmtNum(shiHa)} Ha');
       if (isPup) {
         buf.writeln(
-          'Realisasi HI & SHI (Pkk) : ${_fmtInt(hiPokok)} / ${_fmtInt(shiPokok)} Pokok',
+          '• HI / SHI Pkk: ${_fmtInt(hiPokok)} / ${_fmtInt(shiPokok)} Pokok',
         );
-        buf.writeln('Material Pupuk (Kg)     :');
-      } else {
-        buf.writeln('Material Racun          :');
       }
-
       for (final m in matTotal.values) {
         final nama = m['nama'] as String;
         final satuan = m['satuan'] as String;
+        final kebMat = m['keb'] as double;
         final hiMat = m['hi'] as double;
         final shiMat = m['shi'] as double;
         final sisaMat = m['sisa'] as double;
         buf.writeln(
-          '  - $nama ($satuan): HI ${_fmtNum(hiMat)} $satuan | SHI ${_fmtNum(shiMat)} $satuan | Sisa ${_fmtNum(sisaMat)} $satuan',
+          '  - $nama ($satuan): Keb ${_fmtNum(kebMat)} | HI ${_fmtNum(hiMat)} | SHI ${_fmtNum(shiMat)} | Sisa ${_fmtNum(sisaMat)}',
         );
       }
     }
 
+    if (!ada) {
+      buf.writeln('- Belum ada data realisasi.');
+    }
+
     return buf.toString().trim();
   }
-      Future<void> _bagikanGambarPoster() async {
+    Future<void> _bagikanGambarPoster() async {
     if (_isGeneratingPoster) return;
     setState(() => _isGeneratingPoster = true);
     try {
@@ -3084,8 +3388,9 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
     } finally {
       if (mounted) setState(() => _isGeneratingPoster = false);
     }
-    }
-    Widget _buildPosterCanvas(
+  }
+
+  Widget _buildPosterCanvas(
       List<MaterialBlokItem> rows, Map<String, double> ring) {
     final tglStr = _formatTanggalAman(_tanggal, pattern: 'dd MMM yyyy');
     final judulPoster = _judulPosterOtomatis();
@@ -3097,7 +3402,7 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
     );
     final dikerjakanHa = rows.fold<double>(
       0.0,
-      (a, r) => a + (isPupuk ? r.realisasiHaPupukShi : r.realisasiShi),
+      (a, r) => a + (isPupuk ? r.realisasiHaPupukShiAman : r.realisasiShiAman),
     );
     final sisaRenHa =
         (rencanaHa - dikerjakanHa) < 0 ? 0.0 : (rencanaHa - dikerjakanHa);
@@ -3118,7 +3423,8 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
             'sisa': 0.0,
           },
         );
-        matAgg[km]!['hiShi'] = (matAgg[km]!['hiShi'] as double) + m.pakaiShi;
+        matAgg[km]!['hiShi'] =
+            (matAgg[km]!['hiShi'] as double) + m.pakaiShiAman;
         matAgg[km]!['sisa'] =
             (matAgg[km]!['sisa'] as double) + _sisaMaterialBlok(r, m);
       }
@@ -3145,7 +3451,7 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
       final ren = isPupuk
           ? (r.luasEfektif > 0 ? r.luasEfektif : r.planBlok)
           : (r.luasRencana > 0 ? r.luasRencana : r.planBlok);
-      final cap = isPupuk ? r.realisasiHaPupukShi : r.realisasiShi;
+      final cap = isPupuk ? r.realisasiHaPupukShiAman : r.realisasiShiAman;
       final sisaR = (ren - cap) < 0 ? 0.0 : (ren - cap);
       final statusStr = selesai
           ? 'Selesai 100% · Sisa ${_fmtNum(sisaR)} Ha'
@@ -3184,8 +3490,7 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
         ),
       );
     }
-
-    return RepaintBoundary(
+        return RepaintBoundary(
       key: _posterKey,
       child: Container(
         width: 360,
@@ -3218,7 +3523,7 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
                     padding: const EdgeInsets.all(11),
                     decoration: BoxDecoration(
                       color: const Color(0xFF022C22).withOpacity(0.92),
-                                   borderRadius: BorderRadius.circular(14),
+                      borderRadius: BorderRadius.circular(14),
                       border: Border.all(color: accentColor.withOpacity(0.85)),
                     ),
                     child: Row(
@@ -3340,7 +3645,7 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
         ),
       ),
     );
-    }
+  }
     Future<void> _exportExcelProfesional() async {
     if (_isExporting) return;
     await _saveData(showSnack: false);
@@ -3353,8 +3658,7 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
       final sheetPerHari = excel['Rincian_Blok'];
       final sheetMasterKerja = excel['Master_Blok_Kerja'];
 
-      if (defaultSheet != null &&
-          defaultSheet != 'Rekapitulasi') {
+      if (defaultSheet != null && defaultSheet != 'Rekapitulasi') {
         excel.delete(defaultSheet);
       }
 
@@ -3397,7 +3701,7 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
           s
               .cell(xls.CellIndex.indexByColumnRow(
                   columnIndex: c, rowIndex: rowIndex))
-                        .cellStyle = style;
+              .cellStyle = style;
         }
       }
 
@@ -3487,9 +3791,12 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
         rIdx++;
       }
 
-      final totalPctLuas = sumLuas > 0 ? ((sumShi / sumLuas) * 100.0) : 0.0;
-      final totalPctMat =
-          sumKeb > 0 ? (((sumMatHi + sumMatShi) / sumKeb) * 100.0) : 0.0;
+      final totalPctLuas = sumLuas > 0
+          ? ((sumShi / sumLuas) * 100.0).clamp(0.0, 100.0)
+          : 0.0;
+      final totalPctMat = sumKeb > 0
+          ? ((sumMatShi / sumKeb) * 100.0).clamp(0.0, 100.0)
+          : 0.0;
       sheetRekapJenis.appendRow([
         xls.TextCellValue('TOTAL KESELURUHAN'),
         xls.TextCellValue(''),
@@ -3548,15 +3855,15 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
           xls.IntCellValue(r.pokok),
           xls.DoubleCellValue(r.planBlok),
           xls.TextCellValue(r.satuanPlan),
-          xls.DoubleCellValue(r.realisasiHi),
-          xls.DoubleCellValue(r.realisasiShi),
+          xls.DoubleCellValue(r.realisasiHiAman),
+          xls.DoubleCellValue(r.realisasiShiAman),
           xls.DoubleCellValue(r.sisaHa),
           xls.DoubleCellValue(r.persenLuasan),
           xls.TextCellValue(r.namaMaterial),
           xls.DoubleCellValue(r.dosis),
           xls.DoubleCellValue(r.kebutuhanEfektif),
-          xls.DoubleCellValue(r.pakaiMaterialHi),
-          xls.DoubleCellValue(r.pakaiMaterialShi),
+          xls.DoubleCellValue(r.pakaiMaterialHiAman),
+          xls.DoubleCellValue(r.pakaiMaterialShiAman),
           xls.DoubleCellValue(r.sisaMaterial),
           xls.DoubleCellValue(r.persenMaterial),
         ]);
@@ -3576,7 +3883,7 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
         'Pokok',
         'Rencana',
         'Satuan',
-               'Material & Dosis',
+        'Material & Dosis',
       ];
       sheetMasterKerja.appendRow(
         masterHeaders.map((h) => xls.TextCellValue(h)).toList(),
@@ -3755,7 +4062,7 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
                                 setModal(() => tabAktif = 'poster_img'),
                           ),
                         ],
-                                         ),
+                      ),
                     ),
                     const SizedBox(height: 10),
                     if (tabAktif != 'poster_img') ...[
@@ -3934,7 +4241,7 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
           children: [
             Text('HOME MATERIAL & PERAWATAN',
                 style: TextStyle(fontSize: 15, fontWeight: FontWeight.w900)),
-                        Text('Multi-Tanggal, Cloud Sync, Kunci Host & Poster',
+            Text('Multi-Tanggal, Cloud Sync, Kunci Host & Poster',
                 style: TextStyle(fontSize: 10.5, color: Color(0xFFA7F3D0))),
           ],
         ),
@@ -4113,7 +4420,7 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
                                 child: ChoiceChip(
                                   label: Text(p),
                                   selected: sel,
-                                                         selectedColor: const Color(0xFF065F46),
+                                  selectedColor: const Color(0xFF065F46),
                                   labelStyle: TextStyle(
                                     color: sel
                                         ? Colors.white
@@ -4260,8 +4567,8 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
                             const SizedBox(height: 2),
                             Text(
                               itemPupuk
-                                  ? 'Kg HI/SHI: ${_fmtNum(item.realisasiHiKg)} / ${_fmtNum(item.realisasiShiKg)} Kg | Ha HI/SHI: ${_fmtNum(item.realisasiHaPupukHi)} / ${_fmtNum(item.realisasiHaPupukShi)} Ha | Sisa Ha: ${_fmtNum(item.sisaHa)} Ha (${_fmtNum(item.persenLuasan, dec: 1)}%)'
-                                  : 'Real HI/SHI: ${_fmtNum(item.realisasiHi)} / ${_fmtNum(item.realisasiShi)} ${item.satuanPlan} | Sisa Ha: ${_fmtNum(item.sisaHa)} Ha (% Luas: ${_fmtNum(item.persenLuasan, dec: 1)}%)',
+                                  ? 'Kg HI/SHI: ${_fmtNum(item.realisasiHiKgAman)} / ${_fmtNum(item.realisasiShiKgAman)} Kg | Ha HI/SHI: ${_fmtNum(item.realisasiHaPupukHiAman)} / ${_fmtNum(item.realisasiHaPupukShiAman)} Ha | Sisa Ha: ${_fmtNum(item.sisaHa)} Ha (${_fmtNum(item.persenLuasan, dec: 1)}%)'
+                                  : 'Real HI/SHI: ${_fmtNum(item.realisasiHiAman)} / ${_fmtNum(item.realisasiShiAman)} ${item.satuanPlan} | Sisa Ha: ${_fmtNum(item.sisaHa)} Ha (% Luas: ${_fmtNum(item.persenLuasan, dec: 1)}%)',
                               style: const TextStyle(
                                   fontSize: 11.5,
                                   fontWeight: FontWeight.w700,
@@ -4269,7 +4576,7 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
                             ),
                             const SizedBox(height: 2),
                             Text(
-                              '1. ${item.namaMaterial} HI/SHI: ${_fmtNum(item.pakaiMaterialHi)} / ${_fmtNum(item.pakaiMaterialShi)} ${item.satuanMaterial} | Sisa: ${_fmtNum(item.sisaMaterial)} ${item.satuanMaterial} (% Mat: ${_fmtNum(item.persenMaterial, dec: 1)}%)',
+                              '1. ${item.namaMaterial} HI/SHI: ${_fmtNum(item.pakaiMaterialHiAman)} / ${_fmtNum(item.pakaiMaterialShiAman)} ${item.satuanMaterial} | Sisa: ${_fmtNum(item.sisaMaterial)} ${item.satuanMaterial} (% Mat: ${_fmtNum(item.persenMaterial, dec: 1)}%)',
                               style: const TextStyle(
                                   fontSize: 11.5,
                                   fontWeight: FontWeight.w800,
@@ -4279,7 +4586,7 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
                               final idx = e.key + 2;
                               final m = e.value;
                               return Text(
-                                '$idx. ${m.nama} HI/SHI: ${_fmtNum(m.pakaiHi)} / ${_fmtNum(m.pakaiShi)} ${m.satuan} | Sisa: ${_fmtNum(m.sisaMaterial)} ${m.satuan} (% Mat: ${_fmtNum(m.persenPakai, dec: 1)}%)',
+                                '$idx. ${m.nama} HI/SHI: ${_fmtNum(m.pakaiHiAman)} / ${_fmtNum(m.pakaiShiAman)} ${m.satuan} | Sisa: ${_fmtNum(m.sisaMaterial)} ${m.satuan} (% Mat: ${_fmtNum(m.persenPakai, dec: 1)}%)',
                                 style: const TextStyle(
                                     fontSize: 11, color: Color(0xFF1D4ED8)),
                               );
@@ -4292,7 +4599,7 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
                 const SizedBox(height: 12),
                 Row(
                   children: [
-                                        Expanded(
+                    Expanded(
                       child: OutlinedButton.icon(
                         style: OutlinedButton.styleFrom(
                           foregroundColor: const Color(0xFF064E3B),
@@ -4360,10 +4667,7 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
             ),
     );
   }
-
-
 }
-
 class _SawitPosterBackgroundPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
