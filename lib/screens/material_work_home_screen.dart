@@ -3698,18 +3698,14 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
     return _susunWaFormatTerbaruUntukPekerjaan(_activePekerjaan);
   }
 
-  String _susunWaRekapitulasiPerJenisTab() {
+    String _susunWaRekapitulasiPerJenisTab() {
     final sections = <String>[];
     for (final p in _jenisPekerjaan) {
       sections.add(_susunWaFormatTerbaruUntukPekerjaan(p));
     }
-    return sections.join('
-
-==============================
-
-');
+    return sections.join('\n\n==============================\n\n');
+    }
   }
-
     Future<void> _bagikanGambarPoster() async {
     if (_isGeneratingPoster) return;
     setState(() => _isGeneratingPoster = true);
