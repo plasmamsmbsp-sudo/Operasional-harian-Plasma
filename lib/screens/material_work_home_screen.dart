@@ -54,6 +54,41 @@ String posterTemplateLabel(PosterTemplateStyle s) {
       return '3. High-Impact Banner';
   }
 }
+String modeSatuanBlokLabel(ModeSatuanBlok m) {
+  switch (m) {
+    case ModeSatuanBlok.ha:
+      return 'Ha';
+    case ModeSatuanBlok.pokok:
+      return 'Pokok';
+    case ModeSatuanBlok.haDanPokok:
+      return 'Ha & Pokok';
+  }
+}
+
+ModeSatuanBlok modeSatuanBlokFromStr(String? s) {
+  switch ((s ?? '').toLowerCase()) {
+    case 'pokok':
+      return ModeSatuanBlok.pokok;
+    case 'hadanpokok':
+    case 'ha_dan_pokok':
+    case 'ha & pokok':
+      return ModeSatuanBlok.haDanPokok;
+    case 'ha':
+    default:
+      return ModeSatuanBlok.ha;
+  }
+}
+
+String posterTemplateLabel(PosterTemplateStyle s) {
+  switch (s) {
+    case PosterTemplateStyle.executiveEmerald:
+      return '1. Executive Emerald';
+    case PosterTemplateStyle.cleanScorecard:
+      return '2. Clean Scorecard';
+    case PosterTemplateStyle.highImpactBanner:
+      return '3. High-Impact Banner';
+  }
+}
 class MaterialTambahanItem {
   final String id;
   final String nama;
@@ -3325,7 +3360,7 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
     }
 
     buf.writeln();
-    buf.writeln('_Dilaporkan: Asisten Afdeling $_afdeling_');
+    buf.writeln('_Dilaporkan: Asisten Afdeling ${_afdeling}_');
     return buf.toString().trim();
   }
 
@@ -3437,7 +3472,7 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
     buf.writeln('• Total Sisa  : *${_fmtNum(totalSisaHaAll)} Ha*');
     buf.writeln('• Pencapaian  : *${_fmtNum(pctHaAll, dec: 1)}%*');
     buf.writeln();
-    buf.writeln('_Dilaporkan: Asisten Afdeling $_afdeling_');
+    buf.writeln('_Dilaporkan: Asisten Afdeling ${_afdeling}_');
     return buf.toString().trim();
   }
     Future<void> _bagikanGambarPoster() async {
