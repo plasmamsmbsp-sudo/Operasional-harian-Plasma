@@ -3241,9 +3241,9 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
     double shiBulanHa = 0.0;
     int shiBulanPokok = 0;
 
-    final List> rincianBlok = [];
-    final List> blokRencanaList = [];
-    final List> blokTerealisasiList = [];
+    final rincianBlok = >[];
+final blokRencanaList = >[];
+final blokTerealisasiList = >[];    
 
     // Rekap material sistematis (HI, SHI, Kebutuhan/Stok, Sisa)
     final Map<String, Map<String, dynamic>> rekapMaterialMap = {};
