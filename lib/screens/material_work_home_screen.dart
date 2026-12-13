@@ -1057,8 +1057,8 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
       final udKey = '$afdeling|$tKey';
       final rawList = _allByUnitDate[udKey];
       if (rawList is! List) continue;
-
-      final updatedList = >[];
+      
+      final updatedList = [];
       for (final raw in rawList) {
         if (raw is! Map) continue;
         final it = MaterialBlokItem.fromJson(Map<String, dynamic>.from(raw));
