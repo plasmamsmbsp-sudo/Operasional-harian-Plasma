@@ -3535,14 +3535,12 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
     final sisaBulanPokok = data['sisaBulanPokok'] as int;
     final persenBulanIni = data['persenBulanIni'] as double;
 
-    final rincianBlok = data['rincianBlok'] as List>;
-    final blokRencanaList =
-        data['blokRencanaList'] as List>;
-    final blokTerealisasiList =
-        data['blokTerealisasiList'] as List>;
-    final rekapMaterial =
-        data['rekapMaterial'] as List>;
-
+    final rincianBlok = List.from(data['rincianBlok'] ?? const []);
+final blokRencanaList = List.from(data['blokRencanaList'] ?? const []);
+final blokTerealisasiList = List.from(data['blokTerealisasiList'] ?? const []);
+final rekapMaterial = List.from(data['rekapMaterial'] ?? const []);
+    
+    
     final tglStr = DateFormat('dd-MM-yyyy').format(_tanggal);
     final buf = StringBuffer();
 
