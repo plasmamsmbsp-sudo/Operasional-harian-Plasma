@@ -1,8 +1,7 @@
 import 'package:intl/intl.dart';
 import '../models/ops_models.dart';
 
-/// Item material opsional untuk disuntikkan dari layar/modul material
-/// (mis. Paraquat & Metil Metsulfuron) tanpa mengubah struktur `RealisasiLaporan`.
+/// Item material untuk laporan WA (Chemis / Pupuk / Material Blok).
 class WaMaterialItem {
   final String nama;
   final String satuan; // 'L', 'Kg', 'g'
@@ -44,11 +43,118 @@ class WaMaterialItem {
   }
 }
 
+/// Kalkulator & normalisasi material (Paraquat, Metil Metsulfuron, dll.)
+/// agar penggunaan di WA selalu mengikuti realisasi Ha HI dan SHI.
+class MaterialWaCalculator {
+  MaterialWaCalculator._();
+
+  static String normalizeKey(String raw) {
+    final s = raw
+        .toLowerCase()
+        .replaceAll(RegExp(r'[^a-z0-9]+'), ' ')
+        .trim();
+    if (s.contains('metsulfuron') || s.contains('metil')) {
+      return 'metil_metsulfuron';
+    }
+    if (s.contains('paraquat')) return 'paraquat';
+    return s;
+  }
+
+  static String normalizeDisplayName(String raw, String key) {
+    final trimmed = raw.trim();
+    if (key == 'metil_metsulfuron') return 'Metil Metsulfuron';
+    if (key == 'paraquat') return 'Paraquat';
+    return trimmed;
+  }
+
+  static String normalizeUnit(String raw, String key) {
+    final u = raw.trim().toLowerCase();
+    if (u == 'l' || u == 'liter') return 'L';
+    if (u == 'kg' || u == 'kgs') return 'Kg';
+    if (u == 'g' || u == 'gr' || u == 'gram') return 'g';
+    return key == 'paraquat' ? 'L' : 'Kg';
+  }
+
+  static double _toDouble(dynamic v) {
+    if (v == null) return 0.0;
+    if (v is num) return v.toDouble();
+    return double.tryParse(v.toString().replaceAll(',', '.').trim()) ?? 0.0;
+  }
+
+  /// Mengubah list material blok/rencana menjadi daftar [WaMaterialItem]
+  /// dengan perhitungan otomatis dari realisasi Ha HI & SHI.
+  static List<WaMaterialItem> fromBlokMaterials({
+    required List> materials,
+    required double luasRencanaHa,
+    required double realisasiHiHa,
+    required double realisasiShiHa,
+  }) {
+    final Map<String, WaMaterialItem> merged = {};
+
+    for (final m in materials) {
+      final rawNama = (m['nama'] ?? m['material'] ?? '').toString().trim();
+      if (rawNama.isEmpty) continue;
+
+      final key = normalizeKey(rawNama);
+      final displayName = normalizeDisplayName(rawNama, key);
+      final satuan = normalizeUnit((m['satuan'] ?? '').toString(), key);
+
+      final dosisPerHa = _toDouble(
+        m['dosisPerHa'] ?? m['dosis'] ?? m['normaPerHa'],
+      );
+      final kebManual = _toDouble(m['kebutuhan'] ?? m['kebMat']);
+      final stokAwal =
+          m.containsKey('stokAwal') ? _toDouble(m['stokAwal']) : null;
+
+      final calcHi = dosisPerHa > 0
+          ? realisasiHiHa * dosisPerHa
+          : _toDouble(m['realHi'] ?? m['realisasiHi'] ?? m['pakaiHi']);
+      final calcShi = dosisPerHa > 0
+          ? realisasiShiHa * dosisPerHa
+          : _toDouble(m['realShi'] ?? m['realisasiShi'] ?? m['pakaiShi']);
+
+      final rencanaHa = kebManual > 0 && dosisPerHa > 0
+          ? (kebManual / dosisPerHa)
+          : luasRencanaHa;
+
+      final prev = merged[key];
+      if (prev == null) {
+        merged[key] = WaMaterialItem(
+          nama: displayName,
+          satuan: satuan,
+          dosisPerHa: dosisPerHa,
+          luasRencanaHa: rencanaHa,
+          realisasiHiHa: realisasiHiHa,
+          realisasiShiHa: realisasiShiHa,
+          stokAwal: stokAwal,
+          manualPakaiHi: calcHi,
+          manualPakaiShi: calcShi,
+        );
+      } else {
+        merged[key] = WaMaterialItem(
+          nama: prev.nama,
+          satuan: prev.satuan,
+          dosisPerHa: prev.dosisPerHa > 0 ? prev.dosisPerHa : dosisPerHa,
+          luasRencanaHa: prev.luasRencanaHa + rencanaHa,
+          realisasiHiHa: realisasiHiHa,
+          realisasiShiHa: realisasiShiHa,
+          stokAwal: (prev.stokAwal ?? 0) + (stokAwal ?? 0),
+          manualPakaiHi: (prev.manualPakaiHi ?? 0) + calcHi,
+          manualPakaiShi: (prev.manualPakaiShi ?? 0) + calcShi,
+        );
+      }
+    }
+
+    return merged.values.toList();
+  }
+}
+
 class WaFormatterService {
   static String fmtNum(double val, {int maxDec = 2}) {
     if (val == 0) return '0';
     final absVal = val.abs();
-    final effectiveDec = (absVal > 0 && absVal < 0.1 && maxDec < 3) ? 3 : maxDec;
+    final effectiveDec =
+        (absVal > 0 && absVal < 0.1 && maxDec < 3) ? 3 : maxDec;
     final fixed = double.parse(val.toStringAsFixed(effectiveDec));
     if (fixed == fixed.roundToDouble()) {
       return NumberFormat('#,##0', 'id_ID').format(fixed.round());
@@ -92,12 +198,14 @@ class WaFormatterService {
     for (final m in materialItems) {
       final hiHa = m.realisasiHiHa > 0 ? m.realisasiHiHa : totalHiHa;
       final shiHa = m.realisasiShiHa > 0 ? m.realisasiShiHa : totalShiHa;
+
       final pakaiHi = (m.manualPakaiHi != null && m.manualPakaiHi! > 0)
           ? m.manualPakaiHi!
           : hiHa * m.dosisPerHa;
       final pakaiShi = (m.manualPakaiShi != null && m.manualPakaiShi! > 0)
           ? m.manualPakaiShi!
           : shiHa * m.dosisPerHa;
+
       final keb = m.kebutuhan;
       final dasar = m.stokAwal ?? keb;
       final sisa = (dasar - pakaiShi) < 0 ? 0.0 : (dasar - pakaiShi);
