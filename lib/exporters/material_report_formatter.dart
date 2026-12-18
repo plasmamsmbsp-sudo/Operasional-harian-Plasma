@@ -31,7 +31,28 @@ class MaterialReportSummary {
       rencanaHa <= 0 ? 0 : (realisasiShiHa / rencanaHa) * 100;
 }
 
+String _formatExactNum(double value, {int maxDecimals = 6}) {
+  if (value.isNaN || value.isInfinite) return '0';
+  final fixed = value.toStringAsFixed(maxDecimals);
+  final trimmed = fixed.replaceFirst(RegExp(r'\.?0+$'), '');
+  return trimmed.isEmpty ? '0' : trimmed;
+}
+
+String _formatMaterialQty(MaterialReportSummary s, double value) {
+  final combined = '${s.jenisKerja} ${s.catatan}'.toLowerCase();
+  final isMetsulfuron = combined.contains('metsulf') ||
+      combined.contains('metil') ||
+      combined.contains('ally');
+  if (isMetsulfuron) {
+    return _formatExactNum(value, maxDecimals: 6);
+  }
+  return _formatExactNum(value, maxDecimals: 4);
+}
+
 String buildWhatsAppReport(MaterialReportSummary s) {
+  final pakaiStr = _formatMaterialQty(s, s.pemakaianKg);
+  final sisaStr = _formatMaterialQty(s, s.sisaKg);
+
   final buf = StringBuffer()
     ..writeln('*REALISASI KERJA & MATERIAL*')
     ..writeln('Tanggal : ${s.tanggal}')
@@ -40,10 +61,10 @@ String buildWhatsAppReport(MaterialReportSummary s) {
     ..writeln('Mandor  : ${s.kemandoran}')
     ..writeln('------------------------')
     ..writeln('Blok    : ${s.jumlahBlok} blok')
-    ..writeln('Rencana : ${s.rencanaHa.toStringAsFixed(2)} Ha')
-    ..writeln('Real HI : ${s.realisasiHiHa.toStringAsFixed(2)} Ha')
-    ..writeln('Real SHI: ${s.realisasiShiHa.toStringAsFixed(2)} Ha (${s.persenShi.toStringAsFixed(1)}%)')
-    ..writeln('Material: ${s.pemakaianKg.toStringAsFixed(2)} Kg (Sisa ${s.sisaKg.toStringAsFixed(2)} Kg)')
+    ..writeln('Rencana : ${_formatExactNum(s.rencanaHa, maxDecimals: 4)} Ha')
+    ..writeln('Real HI : ${_formatExactNum(s.realisasiHiHa, maxDecimals: 4)} Ha')
+    ..writeln('Real SHI: ${_formatExactNum(s.realisasiShiHa, maxDecimals: 4)} Ha (${_formatExactNum(s.persenShi, maxDecimals: 2)}%)')
+    ..writeln('Material: $pakaiStr Kg (Sisa $sisaStr Kg)')
     ..writeln('TK      : ${s.totalTk} org');
 
   if (s.catatan.trim().isNotEmpty) {
