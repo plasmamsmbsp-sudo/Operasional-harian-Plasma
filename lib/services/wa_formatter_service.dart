@@ -1,26 +1,73 @@
 import 'package:intl/intl.dart';
 import '../models/ops_models.dart';
 
+/// Item material opsional untuk disuntikkan dari layar/modul material
+/// (mis. Paraquat & Metil Metsulfuron) tanpa mengubah struktur `RealisasiLaporan`.
+class WaMaterialItem {
+  final String nama;
+  final String satuan; // 'L', 'Kg', 'g'
+  final double dosisPerHa;
+  final double luasRencanaHa;
+  final double realisasiHiHa;
+  final double realisasiShiHa;
+  final double? stokAwal;
+  final double? manualPakaiHi;
+  final double? manualPakaiShi;
+
+  const WaMaterialItem({
+    required this.nama,
+    required this.satuan,
+    this.dosisPerHa = 0,
+    this.luasRencanaHa = 0,
+    this.realisasiHiHa = 0,
+    this.realisasiShiHa = 0,
+    this.stokAwal,
+    this.manualPakaiHi,
+    this.manualPakaiShi,
+  });
+
+  double get kebutuhan =>
+      luasRencanaHa > 0 && dosisPerHa > 0 ? luasRencanaHa * dosisPerHa : 0;
+
+  double get pakaiHi => (manualPakaiHi != null && manualPakaiHi! > 0)
+      ? manualPakaiHi!
+      : realisasiHiHa * dosisPerHa;
+
+  double get pakaiShi => (manualPakaiShi != null && manualPakaiShi! > 0)
+      ? manualPakaiShi!
+      : realisasiShiHa * dosisPerHa;
+
+  double get sisa {
+    final dasar = stokAwal ?? kebutuhan;
+    final diff = dasar - pakaiShi;
+    return diff < 0 ? 0 : diff;
+  }
+}
+
 class WaFormatterService {
   static String fmtNum(double val, {int maxDec = 2}) {
-    if (val == val.roundToDouble()) {
-      return NumberFormat('#,##0', 'id_ID').format(val.round());
-    }
-    final fixed = double.parse(val.toStringAsFixed(maxDec));
+    if (val == 0) return '0';
+    final absVal = val.abs();
+    final effectiveDec = (absVal > 0 && absVal < 0.1 && maxDec < 3) ? 3 : maxDec;
+    final fixed = double.parse(val.toStringAsFixed(effectiveDec));
     if (fixed == fixed.roundToDouble()) {
       return NumberFormat('#,##0', 'id_ID').format(fixed.round());
     }
-    return NumberFormat('#,##0.##', 'id_ID').format(fixed);
+    final pattern = effectiveDec == 3 ? '#,##0.###' : '#,##0.##';
+    return NumberFormat(pattern, 'id_ID').format(fixed);
   }
 
-  static String generateWhatsAppText(RealisasiLaporan data) {
+  static String generateWhatsAppText(
+    RealisasiLaporan data, {
+    List<WaMaterialItem> materialItems = const [],
+  }) {
     switch (data.jenisTemplate) {
       case JenisTemplate.panenDual:
-        return _formatPanenDual(data);
+        return _formatPanenDual(data, materialItems: materialItems);
       case JenisTemplate.singleTarget:
-        return _formatSingleTarget(data);
+        return _formatSingleTarget(data, materialItems: materialItems);
       case JenisTemplate.multiSubTarget:
-        return _formatMultiSubTarget(data);
+        return _formatMultiSubTarget(data, materialItems: materialItems);
       case JenisTemplate.lhpPanen:
         return _formatLhpPanen(data);
       case JenisTemplate.restanPanen:
@@ -28,6 +75,42 @@ class WaFormatterService {
       case JenisTemplate.lhpRestanGabungan:
         return _formatLhpRestanGabungan(data);
     }
+  }
+
+  static String _buildMaterialBlock(
+    RealisasiLaporan data,
+    List<WaMaterialItem> materialItems,
+  ) {
+    if (materialItems.isEmpty) return '';
+
+    final totalHiHa = data.items.fold<double>(0, (s, e) => s + e.actualHi);
+    final totalShiHa = data.items.fold<double>(0, (s, e) => s + e.actualShi);
+
+    final sb = StringBuffer();
+    sb.writeln('');
+    sb.writeln('*Material Blok :*');
+    for (final m in materialItems) {
+      final hiHa = m.realisasiHiHa > 0 ? m.realisasiHiHa : totalHiHa;
+      final shiHa = m.realisasiShiHa > 0 ? m.realisasiShiHa : totalShiHa;
+      final pakaiHi = (m.manualPakaiHi != null && m.manualPakaiHi! > 0)
+          ? m.manualPakaiHi!
+          : hiHa * m.dosisPerHa;
+      final pakaiShi = (m.manualPakaiShi != null && m.manualPakaiShi! > 0)
+          ? m.manualPakaiShi!
+          : shiHa * m.dosisPerHa;
+      final keb = m.kebutuhan;
+      final dasar = m.stokAwal ?? keb;
+      final sisa = (dasar - pakaiShi) < 0 ? 0.0 : (dasar - pakaiShi);
+
+      sb.writeln('  - *${m.nama}*');
+      sb.writeln('    Kebutuhan : ${fmtNum(keb, maxDec: 3)} ${m.satuan}');
+      sb.writeln(
+          '    Pakai HI  : *${fmtNum(pakaiHi, maxDec: 3)} ${m.satuan}* (${fmtNum(hiHa)} Ha)');
+      sb.writeln(
+          '    Pakai SHI : *${fmtNum(pakaiShi, maxDec: 3)} ${m.satuan}* (${fmtNum(shiHa)} Ha)');
+      sb.writeln('    Sisa      : *${fmtNum(sisa, maxDec: 3)} ${m.satuan}*');
+    }
+    return sb.toString().trimRight();
   }
 
   // FORMAT 1: LHP HARIAN PER BLOK & PEMANEN
@@ -75,16 +158,14 @@ class WaFormatterService {
     return sb.toString().trim();
   }
 
-  // FORMAT 2: RESTAN & PANEN (FORMAT LAMA)
+  // FORMAT 2: RESTAN & PANEN
   static String _formatRestanPanen(RealisasiLaporan data) {
     final r = data.restanData ?? RestanData();
     final hari = DateFormat('EEEE', 'id_ID').format(data.tanggal);
     final hariCap = hari[0].toUpperCase() + hari.substring(1);
     final tgl = DateFormat('dd-MM-yyyy').format(data.tanggal);
-    final kopClean = data.koperasi
-        .replaceAll('KOP.', '')
-        .replaceAll('KOP', '')
-        .trim();
+    final kopClean =
+        data.koperasi.replaceAll('KOP.', '').replaceAll('KOP', '').trim();
 
     final sb = StringBuffer();
     sb.writeln('Restan dan panen');
@@ -92,21 +173,20 @@ class WaFormatterService {
     sb.writeln('Kop : $kopClean');
     sb.writeln('');
     sb.writeln(
-        'Restan kmrn : ${r.restanKmrnJjg} jjg (${fmtNum(r.restanKmrnKg)} kg)');
-    sb.writeln('Panen Hi : ${r.panenHiJjg} jjg (${fmtNum(r.panenHiKg)} kg)');
+        'Restan kmrn : ${r.restanKmrnJjg} jjg (${fmtNum(r.restanKmrnKg)} kg) | Brdl ${fmtNum(r.restanKmrnBrndlKg)} kg');
     sb.writeln(
-        'Kirim Hi : ${r.totalKirimJjg} jjg (${fmtNum(r.totalKirimKg)} kg)${r.totalKirimBrndlKg > 0 ? ' | Brdl ${fmtNum(r.totalKirimBrndlKg)} kg' : ''}');
-    sb.writeln('Restan Hi : ${r.restanHiJjg} jjg (${fmtNum(r.restanHiKg)} kg)');
-    sb.writeln('Brondol : ${fmtNum(r.brondolKg)} kg');
+        'Panen Hi : ${r.panenHiJjg} jjg (${fmtNum(r.panenHiKg)} kg) | Brdl ${fmtNum(r.brondolKg)} kg');
+    sb.writeln(
+        'Kirim Hi : ${r.totalKirimJjg} jjg (${fmtNum(r.totalKirimKg)} kg) | Brdl ${fmtNum(r.totalKirimBrndlKg)} kg');
+    sb.writeln(
+        'Restan Hi : ${r.restanHiJjg} jjg (${fmtNum(r.restanHiKg)} kg) | Brdl ${fmtNum(r.restanHiBrndlKg)} kg');
 
     if (r.kirimList.isNotEmpty) {
       sb.writeln('');
       sb.writeln('√ Kirim Hi');
       for (final k in r.kirimList) {
-        final brdlInfo =
-            k.brndlKg > 0 ? ' | Brdl ${fmtNum(k.brndlKg)} kg' : '';
         sb.writeln(
-            '${k.blok.padRight(9)}= ${k.jjg} jjg (${fmtNum(k.kg)} kg)$brdlInfo');
+            '${k.blok.padRight(9)}= ${k.jjg} jjg (${fmtNum(k.kg)} kg) | Brdl ${fmtNum(k.brndlKg)} kg');
       }
     }
 
@@ -116,20 +196,17 @@ class WaFormatterService {
       sb.writeln('- Nihil (0 jjg)');
     } else {
       for (final b in r.blokRestanList) {
-        final brdlInfo =
-            b.brndlKg > 0 ? ' | Brdl ${fmtNum(b.brndlKg)} kg' : '';
         sb.writeln(
-            '${b.blok.padRight(9)}= ${b.jjg} jjg (${fmtNum(b.kg)} kg)$brdlInfo');
+            '${b.blok.padRight(9)}= ${b.jjg} jjg (${fmtNum(b.kg)} kg) | Brdl ${fmtNum(b.brndlKg)} kg');
       }
     }
 
     sb.writeln('');
-    sb.writeln('√ Restan terminal = ${r.totalTerminalJjg} jjg');
+    sb.writeln(
+        '√ Restan terminal = ${r.totalTerminalJjg} jjg (${fmtNum(r.totalTerminalKg)} kg) | Brdl ${fmtNum(r.totalTerminalBrndlKg)} kg');
     for (final t in r.terminalRestanList) {
-      final brdlInfo =
-          t.brndlKg > 0 ? ' | Brdl ${fmtNum(t.brndlKg)} kg' : '';
       sb.writeln(
-          '${t.blok.padRight(9)}= ${t.jjg} jjg${t.kg > 0 ? ' (${fmtNum(t.kg)} kg)' : ''}$brdlInfo');
+          '${t.blok.padRight(9)}= ${t.jjg} jjg (${fmtNum(t.kg)} kg) | Brdl ${fmtNum(t.brndlKg)} kg');
     }
 
     if (data.catatan.isNotEmpty) {
@@ -138,16 +215,15 @@ class WaFormatterService {
     }
     return sb.toString().trim();
   }
-    // FORMAT 3: LHP & RESTAN GABUNGAN (RINCIAN JJG, KG & BRDL PER BLOK + TOTAL)
+
+  // FORMAT 3: LHP & RESTAN GABUNGAN
   static String _formatLhpRestanGabungan(RealisasiLaporan data) {
     final r = data.restanData ?? RestanData();
     final hari = DateFormat('EEEE', 'id_ID').format(data.tanggal);
     final hariCap = hari[0].toUpperCase() + hari.substring(1);
     final tgl = DateFormat('dd-MM-yyyy').format(data.tanggal);
-    final kopClean = data.koperasi
-        .replaceAll('KOP.', '')
-        .replaceAll('KOP', '')
-        .trim();
+    final kopClean =
+        data.koperasi.replaceAll('KOP.', '').replaceAll('KOP', '').trim();
 
     final sb = StringBuffer();
     sb.writeln('*LHP & RESTAN HARIAN*');
@@ -155,7 +231,6 @@ class WaFormatterService {
     sb.writeln('Kop      : $kopClean');
     sb.writeln('==============================');
 
-    // 1. RINCIAN PANEN HI PER BLOK
     sb.writeln('*1. PANEN HARI INI (LHP)*');
     if (r.panenPerBlokList.isEmpty) {
       sb.writeln('• Nihil (0 jjg / 0 kg)');
@@ -163,9 +238,8 @@ class WaFormatterService {
       for (int i = 0; i < r.panenPerBlokList.length; i++) {
         final p = r.panenPerBlokList[i];
         final padBlok = '${i + 1}. ${p.blok}'.padRight(12);
-        final brdlInfo =
-            p.brndlKg > 0 ? ' | Brdl ${fmtNum(p.brndlKg)} kg' : '';
-        sb.writeln('  $padBlok= ${p.jjg} jjg (${fmtNum(p.kg)} kg)$brdlInfo');
+        sb.writeln(
+            '  $padBlok= ${p.jjg} jjg (${fmtNum(p.kg)} kg) | Brdl ${fmtNum(p.brndlKg)} kg');
       }
     }
     sb.writeln(
@@ -173,7 +247,6 @@ class WaFormatterService {
     sb.writeln('Brondolan      : *${fmtNum(r.brondolKg)} kg*');
     sb.writeln('------------------------------');
 
-    // 2. RINCIAN KIRIM HI PER BLOK
     sb.writeln('*2. KIRIM PKS HARI INI*');
     if (r.kirimList.isEmpty) {
       sb.writeln('• Nihil (0 jjg / 0 kg)');
@@ -181,19 +254,15 @@ class WaFormatterService {
       for (int i = 0; i < r.kirimList.length; i++) {
         final k = r.kirimList[i];
         final padBlok = '${i + 1}. ${k.blok}'.padRight(12);
-        final brdlInfo =
-            k.brndlKg > 0 ? ' | Brdl ${fmtNum(k.brndlKg)} kg' : '';
-        sb.writeln('  $padBlok= ${k.jjg} jjg (${fmtNum(k.kg)} kg)$brdlInfo');
+        sb.writeln(
+            '  $padBlok= ${k.jjg} jjg (${fmtNum(k.kg)} kg) | Brdl ${fmtNum(k.brndlKg)} kg');
       }
     }
     sb.writeln(
         'Total Kirim HI : *${r.totalKirimJjg} jjg (${fmtNum(r.totalKirimKg)} kg)*');
-    if (r.totalKirimBrndlKg > 0) {
-      sb.writeln('Kirim Brdl HI  : *${fmtNum(r.totalKirimBrndlKg)} kg*');
-    }
+    sb.writeln('Kirim Brdl HI  : *${fmtNum(r.totalKirimBrndlKg)} kg*');
     sb.writeln('------------------------------');
 
-    // 3. RINCIAN RESTAN BLOK (TPH)
     sb.writeln('*3. RESTAN BLOK (TPH)*');
     if (r.blokRestanList.isEmpty) {
       sb.writeln('• Nihil (0 jjg / 0 kg)');
@@ -201,16 +270,14 @@ class WaFormatterService {
       for (int i = 0; i < r.blokRestanList.length; i++) {
         final b = r.blokRestanList[i];
         final padBlok = '${i + 1}. ${b.blok}'.padRight(12);
-        final brdlInfo =
-            b.brndlKg > 0 ? ' | Brdl ${fmtNum(b.brndlKg)} kg' : '';
-        sb.writeln('  $padBlok= ${b.jjg} jjg (${fmtNum(b.kg)} kg)$brdlInfo');
+        sb.writeln(
+            '  $padBlok= ${b.jjg} jjg (${fmtNum(b.kg)} kg) | Brdl ${fmtNum(b.brndlKg)} kg');
       }
     }
     sb.writeln(
-        'Total Restan Blok : *${r.totalBlokRestanJjg} jjg (${fmtNum(r.totalBlokRestanKg)} kg)*');
+        'Total Restan Blok : *${r.totalBlokRestanJjg} jjg (${fmtNum(r.totalBlokRestanKg)} kg) | Brdl ${fmtNum(r.totalBlokRestanBrndlKg)} kg*');
     sb.writeln('------------------------------');
 
-    // 4. RINCIAN RESTAN TERMINAL
     sb.writeln('*4. RESTAN TERMINAL*');
     if (r.terminalRestanList.isEmpty) {
       sb.writeln('• Nihil (0 jjg / 0 kg)');
@@ -218,20 +285,18 @@ class WaFormatterService {
       for (int i = 0; i < r.terminalRestanList.length; i++) {
         final t = r.terminalRestanList[i];
         final padBlok = '${i + 1}. ${t.blok}'.padRight(12);
-        final brdlInfo =
-            t.brndlKg > 0 ? ' | Brdl ${fmtNum(t.brndlKg)} kg' : '';
-        sb.writeln('  $padBlok= ${t.jjg} jjg (${fmtNum(t.kg)} kg)$brdlInfo');
+        sb.writeln(
+            '  $padBlok= ${t.jjg} jjg (${fmtNum(t.kg)} kg) | Brdl ${fmtNum(t.brndlKg)} kg');
       }
     }
     sb.writeln(
-        'Total Terminal    : *${r.totalTerminalJjg} jjg (${fmtNum(r.totalTerminalKg)} kg)*');
+        'Total Terminal    : *${r.totalTerminalJjg} jjg (${fmtNum(r.totalTerminalKg)} kg) | Brdl ${fmtNum(r.totalTerminalBrndlKg)} kg*');
     sb.writeln('==============================');
 
-    // 5. GRAND TOTAL KESELURUHAN
     sb.writeln(
-        'Restan Kemarin : ${r.restanKmrnJjg} jjg (${fmtNum(r.restanKmrnKg)} kg)');
+        'Restan Kemarin : ${r.restanKmrnJjg} jjg (${fmtNum(r.restanKmrnKg)} kg) | Brdl ${fmtNum(r.restanKmrnBrndlKg)} kg');
     sb.writeln(
-        '*TOTAL RESTAN HI : ${r.restanHiJjg} jjg (${fmtNum(r.restanHiKg)} kg)*');
+        '*TOTAL RESTAN HI : ${r.restanHiJjg} jjg (${fmtNum(r.restanHiKg)} kg) | Brdl ${fmtNum(r.restanHiBrndlKg)} kg*');
 
     if (data.catatan.isNotEmpty) {
       sb.writeln('\nCatatan: ${data.catatan}');
@@ -240,7 +305,10 @@ class WaFormatterService {
   }
 
   // FORMAT 4: TARGET DUAL (HA & TONASE PANEN)
-  static String _formatPanenDual(RealisasiLaporan data) {
+  static String _formatPanenDual(
+    RealisasiLaporan data, {
+    List<WaMaterialItem> materialItems = const [],
+  }) {
     final tgl = DateFormat('dd/MM/yyyy').format(data.tanggal);
     final sb = StringBuffer();
     sb.writeln('*REALISASI ${data.namaAktivitas.toUpperCase()}*');
@@ -264,6 +332,10 @@ class WaFormatterService {
             '• BJR: ${fmtNum(s.bjr!)} | Jjg HI: ${s.jjgHi ?? 0} | Jjg SHI: ${s.jjgShi ?? 0}');
       }
     }
+
+    final matBlock = _buildMaterialBlock(data, materialItems);
+    if (matBlock.isNotEmpty) sb.writeln(matBlock);
+
     if (data.catatan.isNotEmpty) {
       sb.writeln('\nCatatan: ${data.catatan}');
     }
@@ -271,7 +343,10 @@ class WaFormatterService {
   }
 
   // FORMAT 5: SINGLE TARGET (PUPUK / CHEMIS / MANUAL)
-  static String _formatSingleTarget(RealisasiLaporan data) {
+  static String _formatSingleTarget(
+    RealisasiLaporan data, {
+    List<WaMaterialItem> materialItems = const [],
+  }) {
     final tgl = DateFormat('dd/MM/yyyy').format(data.tanggal);
     final sb = StringBuffer();
     sb.writeln('*REALISASI ${data.namaAktivitas.toUpperCase()}*');
@@ -292,6 +367,10 @@ class WaFormatterService {
       sb.writeln(
           '• Tgt Act/Hari: ${fmtNum(s.targetActualPerHari)} ${s.satuan}/HK');
     }
+
+    final matBlock = _buildMaterialBlock(data, materialItems);
+    if (matBlock.isNotEmpty) sb.writeln(matBlock);
+
     if (data.catatan.isNotEmpty) {
       sb.writeln('\nCatatan: ${data.catatan}');
     }
@@ -299,7 +378,10 @@ class WaFormatterService {
   }
 
   // FORMAT 6: MULTI SUB TARGET
-  static String _formatMultiSubTarget(RealisasiLaporan data) {
+  static String _formatMultiSubTarget(
+    RealisasiLaporan data, {
+    List<WaMaterialItem> materialItems = const [],
+  }) {
     final tgl = DateFormat('dd/MM/yyyy').format(data.tanggal);
     final sb = StringBuffer();
     sb.writeln('*REALISASI ${data.namaAktivitas.toUpperCase()}*');
@@ -316,6 +398,10 @@ class WaFormatterService {
       sb.writeln('• Achievement : *${fmtNum(s.achievement, maxDec: 1)}%*');
       sb.writeln('• Sisa Target : ${fmtNum(s.sisaTarget)} ${s.satuan}');
     }
+
+    final matBlock = _buildMaterialBlock(data, materialItems);
+    if (matBlock.isNotEmpty) sb.writeln(matBlock);
+
     if (data.catatan.isNotEmpty) {
       sb.writeln('\nCatatan: ${data.catatan}');
     }
