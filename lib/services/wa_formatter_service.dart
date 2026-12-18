@@ -1,7 +1,6 @@
 import 'package:intl/intl.dart';
 import '../models/ops_models.dart';
 
-/// Item material untuk laporan WA (Chemis / Pupuk / Material Blok).
 class WaMaterialItem {
   final String nama;
   final String satuan; // 'L', 'Kg', 'g'
@@ -43,8 +42,6 @@ class WaMaterialItem {
   }
 }
 
-/// Kalkulator & normalisasi material (Paraquat, Metil Metsulfuron, dll.)
-/// agar penggunaan di WA selalu mengikuti realisasi Ha HI dan SHI.
 class MaterialWaCalculator {
   MaterialWaCalculator._();
 
@@ -81,8 +78,6 @@ class MaterialWaCalculator {
     return double.tryParse(v.toString().replaceAll(',', '.').trim()) ?? 0.0;
   }
 
-  /// Mengubah list material blok/rencana menjadi daftar [WaMaterialItem]
-  /// dengan perhitungan otomatis dari realisasi Ha HI & SHI.
   static List<WaMaterialItem> fromBlokMaterials({
     required List> materials,
     required double luasRencanaHa,
@@ -221,7 +216,6 @@ class WaFormatterService {
     return sb.toString().trimRight();
   }
 
-  // FORMAT 1: LHP HARIAN PER BLOK & PEMANEN
   static String _formatLhpPanen(RealisasiLaporan data) {
     final tgl = DateFormat('dd/MM/yyyy').format(data.tanggal);
     final sb = StringBuffer();
@@ -266,7 +260,6 @@ class WaFormatterService {
     return sb.toString().trim();
   }
 
-  // FORMAT 2: RESTAN & PANEN
   static String _formatRestanPanen(RealisasiLaporan data) {
     final r = data.restanData ?? RestanData();
     final hari = DateFormat('EEEE', 'id_ID').format(data.tanggal);
@@ -324,7 +317,6 @@ class WaFormatterService {
     return sb.toString().trim();
   }
 
-  // FORMAT 3: LHP & RESTAN GABUNGAN
   static String _formatLhpRestanGabungan(RealisasiLaporan data) {
     final r = data.restanData ?? RestanData();
     final hari = DateFormat('EEEE', 'id_ID').format(data.tanggal);
@@ -412,7 +404,6 @@ class WaFormatterService {
     return sb.toString().trim();
   }
 
-  // FORMAT 4: TARGET DUAL (HA & TONASE PANEN)
   static String _formatPanenDual(
     RealisasiLaporan data, {
     List<WaMaterialItem> materialItems = const [],
@@ -450,7 +441,6 @@ class WaFormatterService {
     return sb.toString().trim();
   }
 
-  // FORMAT 5: SINGLE TARGET (PUPUK / CHEMIS / MANUAL)
   static String _formatSingleTarget(
     RealisasiLaporan data, {
     List<WaMaterialItem> materialItems = const [],
@@ -485,7 +475,6 @@ class WaFormatterService {
     return sb.toString().trim();
   }
 
-  // FORMAT 6: MULTI SUB TARGET
   static String _formatMultiSubTarget(
     RealisasiLaporan data, {
     List<WaMaterialItem> materialItems = const [],
