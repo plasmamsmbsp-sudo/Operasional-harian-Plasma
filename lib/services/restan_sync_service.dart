@@ -25,12 +25,63 @@ class RestanSyncService {
       t == JenisTemplate.restanPanen ||
       t == JenisTemplate.lhpRestanGabungan;
 
+  /// Membuat draft awal untuk laporan hari berikutnya:
+  /// - Panen LHP, Kirim PKS, dan catatan dikosongkan.
+  /// - Saldo restan (Jjg, Kg, Brndl Kg) & rincian Blok/Terminal terisi otomatis
+  ///   dari sisa akhir hari sebelumnya.
+  static RealisasiLaporan buildNextDayDraft({
+    required RealisasiLaporan previousLaporan,
+    required DateTime nextDate,
+    required String newId,
+    String updatedBy = 'User',
+  }) {
+    final prevRestan = previousLaporan.restanData;
+
+    final nextBlokRestan = prevRestan != null
+        ? prevRestan.blokRestanList.map(_cloneEntry).toList()
+        : <RestanBlokEntry>[];
+    final nextTermRestan = prevRestan != null
+        ? prevRestan.terminalRestanList.map(_cloneEntry).toList()
+        : <RestanBlokEntry>[];
+
+    final kmrnJjg = prevRestan?.restanHiJjg ?? 0;
+    final kmrnKg = prevRestan?.restanHiKg ?? 0.0;
+    final kmrnBrd = prevRestan?.restanHiBrndlKg ?? 0.0;
+
+    return RealisasiLaporan(
+      id: newId,
+      tanggal: DateTime(nextDate.year, nextDate.month, nextDate.day),
+      koperasi: previousLaporan.koperasi,
+      mandor: previousLaporan.mandor,
+      kategoriId: previousLaporan.kategoriId,
+      namaAktivitas: previousLaporan.namaAktivitas,
+      jenisTemplate: previousLaporan.jenisTemplate,
+      items: const [],
+      blokLhpList: const [],
+      restanData: RestanData(
+        restanKmrnJjg: kmrnJjg,
+        restanKmrnKg: kmrnKg,
+        restanKmrnBrndlKg: kmrnBrd,
+        panenHiJjg: 0,
+        panenHiKg: 0.0,
+        brondolKg: 0.0,
+        panenPerBlokList: const [],
+        kirimList: const [],
+        blokRestanList: nextBlokRestan,
+        terminalRestanList: nextTermRestan,
+      ),
+      catatan: '',
+      isLockedByHost: false,
+      updatedBy: updatedBy,
+    );
+  }
+
   /// Sinkronisasi penuh per blok (Jjg, Kg, Brndl Kg):
-  /// 1. Tarik Panen HI per blok dari LHP (fallback ke panenPerBlokList).
-  /// 2. Restan kemarin (Blok & Terminal) + Panen HI masuk ke stok Blok (TPH).
-  /// 3. Baris Restan Terminal (naik terminal) memotong stok Blok (TPH).
-  /// 4. Baris Kirim PKS memotong Terminal dulu, lalu sisa memotong Blok (TPH).
-  /// 5. Jika tidak ada kirim/terminal, seluruh panen tetap di Blok Restan.
+  /// - Jika ada LHP Panen (`blokLhpList`), tarik Jjg & Brndl per blok.
+  /// - Jika LHP kosong (mode Restan Panen manual), hormati input `brondolKg`
+  ///   dan `panenPerBlokList` yang diisi user di form.
+  /// - Restan Terminal memotong Blok (TPH).
+  /// - Kirim PKS memotong Terminal dulu, lalu sisa memotong Blok (TPH).
   static RestanData reconcile({
     required RestanData current,
     required List<BlokLhpItem> blokLhpList,
@@ -68,32 +119,36 @@ class RestanSyncService {
       }
     }
 
-    // 1. Panen HI per blok dari LHP
+    // 1. Panen HI per blok: prioritas LHP, fallback ke input manual Restan Panen
     final panenMap = <String, RestanBlokEntry>{};
-    for (final b in blokLhpList) {
-      final k = _normBlok(b.kodeBlok);
-      if (k.isEmpty) continue;
-      final bjr = bjrPerBlok[k] ?? defaultBjr;
-      final jjg = b.totalJjg;
-      final brd = b.totalBrndl;
-      final kg = jjg * bjr;
+    final hasLhpInput = blokLhpList.any(
+      (b) => b.kodeBlok.trim().isNotEmpty && (b.totalJjg > 0 || b.totalBrndl > 0),
+    );
 
-      final existing = panenMap[k];
-      if (existing == null) {
-        panenMap[k] = RestanBlokEntry(
-          blok: b.kodeBlok.trim(),
-          jjg: jjg,
-          kg: kg,
-          brndlKg: brd,
-        );
-      } else {
-        existing.jjg += jjg;
-        existing.kg += kg;
-        existing.brndlKg += brd;
+    if (hasLhpInput) {
+      for (final b in blokLhpList) {
+        final k = _normBlok(b.kodeBlok);
+        if (k.isEmpty) continue;
+        final bjr = bjrPerBlok[k] ?? defaultBjr;
+        final jjg = b.totalJjg;
+        final brd = b.totalBrndl;
+        final kg = jjg * bjr;
+
+        final existing = panenMap[k];
+        if (existing == null) {
+          panenMap[k] = RestanBlokEntry(
+            blok: b.kodeBlok.trim(),
+            jjg: jjg,
+            kg: kg,
+            brndlKg: brd,
+          );
+        } else {
+          existing.jjg += jjg;
+          existing.kg += kg;
+          existing.brndlKg += brd;
+        }
       }
-    }
-
-    if (panenMap.isEmpty) {
+    } else {
       for (final e in current.panenPerBlokList) {
         final k = _normBlok(e.blok);
         if (k.isEmpty) continue;
@@ -277,14 +332,30 @@ class RestanSyncService {
         prevBlokMap.values.fold<double>(0, (s, e) => s + e.brndlKg) +
             prevTermMap.values.fold<double>(0, (s, e) => s + e.brndlKg);
 
+    final panenJjgTotal = hasLhpInput
+        ? panenList.fold<int>(0, (s, e) => s + e.jjg)
+        : (current.panenHiJjg > 0
+            ? current.panenHiJjg
+            : panenList.fold<int>(0, (s, e) => s + e.jjg));
+    final panenKgTotal = hasLhpInput
+        ? panenList.fold<double>(0, (s, e) => s + e.kg)
+        : (current.panenHiKg > 0
+            ? current.panenHiKg
+            : panenList.fold<double>(0, (s, e) => s + e.kg));
+    final brdTotal = hasLhpInput
+        ? panenList.fold<double>(0, (s, e) => s + e.brndlKg)
+        : (current.brondolKg > 0
+            ? current.brondolKg
+            : panenList.fold<double>(0, (s, e) => s + e.brndlKg));
+
     return RestanData(
       restanKmrnJjg: previousDay != null ? prevTotalJjg : current.restanKmrnJjg,
       restanKmrnKg: previousDay != null ? prevTotalKg : current.restanKmrnKg,
       restanKmrnBrndlKg:
           previousDay != null ? prevTotalBrd : current.restanKmrnBrndlKg,
-      panenHiJjg: panenList.fold<int>(0, (s, e) => s + e.jjg),
-      panenHiKg: panenList.fold<double>(0, (s, e) => s + e.kg),
-      brondolKg: panenList.fold<double>(0, (s, e) => s + e.brndlKg),
+      panenHiJjg: panenJjgTotal,
+      panenHiKg: panenKgTotal,
+      brondolKg: brdTotal,
       panenPerBlokList: panenList,
       kirimList: kirimNormalized.isNotEmpty ? kirimNormalized : current.kirimList,
       blokRestanList: blokList,
@@ -292,8 +363,6 @@ class RestanSyncService {
     );
   }
 
-  /// Recalculate rantai seluruh laporan dalam satu Afdeling secara berurutan
-  /// dari tanggal terlama ke terbaru agar saldo hari H+1 selalu sinkron.
   static List<RealisasiLaporan> recalculateAfdelingChain(
     List<RealisasiLaporan> laporanList, {
     Map<String, double> bjrPerBlok = const {},
