@@ -98,6 +98,7 @@ class RestanBlokEntry {
 class RestanData {
   int restanKmrnJjg;
   double restanKmrnKg;
+  double restanKmrnBrndlKg;
   int panenHiJjg;
   double panenHiKg;
   double brondolKg;
@@ -109,6 +110,7 @@ class RestanData {
   RestanData({
     this.restanKmrnJjg = 0,
     this.restanKmrnKg = 0,
+    this.restanKmrnBrndlKg = 0,
     this.panenHiJjg = 0,
     this.panenHiKg = 0,
     this.brondolKg = 0,
@@ -137,12 +139,71 @@ class RestanData {
   double get totalTerminalBrndlKg =>
       terminalRestanList.fold<double>(0, (s, e) => s + e.brndlKg);
 
+  int get totalPanenPerBlokJjg =>
+      panenPerBlokList.fold<int>(0, (s, e) => s + e.jjg);
+  double get totalPanenPerBlokKg =>
+      panenPerBlokList.fold<double>(0, (s, e) => s + e.kg);
+  double get totalPanenPerBlokBrndlKg =>
+      panenPerBlokList.fold<double>(0, (s, e) => s + e.brndlKg);
+
   int get restanHiJjg => totalBlokRestanJjg + totalTerminalJjg;
   double get restanHiKg => totalBlokRestanKg + totalTerminalKg;
+  double get restanHiBrndlKg => totalBlokRestanBrndlKg + totalTerminalBrndlKg;
+
+  void syncFromLhp({
+    required List<BlokLhpItem> blokLhpList,
+    Map<String, double> bjrPerBlok = const {},
+    double defaultBjr = 9.0,
+  }) {
+    final Map<String, BlokLhpItem> lhpByBlok = {};
+    for (final b in blokLhpList) {
+      final key = b.kodeBlok.trim().toUpperCase();
+      if (key.isEmpty) continue;
+      final existing = lhpByBlok[key];
+      if (existing == null) {
+        lhpByBlok[key] = BlokLhpItem(
+          kodeBlok: b.kodeBlok.trim(),
+          isScoutHarvesting: b.isScoutHarvesting,
+          pemanenList: List<PemanenLhpItem>.from(b.pemanenList),
+        );
+      } else {
+        existing.pemanenList.addAll(b.pemanenList);
+      }
+    }
+
+    int jjgSum = 0;
+    double kgSum = 0;
+    double brdSum = 0;
+    final entries = <RestanBlokEntry>[];
+
+    for (final entry in lhpByBlok.entries) {
+      final kode = entry.value.kodeBlok;
+      final jjg = entry.value.totalJjg;
+      final brd = entry.value.totalBrndl;
+      final bjr = bjrPerBlok[entry.key] ?? defaultBjr;
+      final kg = jjg * bjr;
+
+      jjgSum += jjg;
+      kgSum += kg;
+      brdSum += brd;
+      entries.add(RestanBlokEntry(
+        blok: kode,
+        jjg: jjg,
+        kg: kg,
+        brndlKg: brd,
+      ));
+    }
+
+    panenPerBlokList = entries;
+    panenHiJjg = jjgSum;
+    panenHiKg = kgSum;
+    brondolKg = brdSum;
+  }
 
   Map<String, dynamic> toMap() => {
         'restanKmrnJjg': restanKmrnJjg,
         'restanKmrnKg': restanKmrnKg,
+        'restanKmrnBrndlKg': restanKmrnBrndlKg,
         'panenHiJjg': panenHiJjg,
         'panenHiKg': panenHiKg,
         'brondolKg': brondolKg,
@@ -156,6 +217,7 @@ class RestanData {
   factory RestanData.fromMap(Map<String, dynamic> map) => RestanData(
         restanKmrnJjg: (map['restanKmrnJjg'] ?? 0).toInt(),
         restanKmrnKg: (map['restanKmrnKg'] ?? 0).toDouble(),
+        restanKmrnBrndlKg: (map['restanKmrnBrndlKg'] ?? 0).toDouble(),
         panenHiJjg: (map['panenHiJjg'] ?? 0).toInt(),
         panenHiKg: (map['panenHiKg'] ?? 0).toDouble(),
         brondolKg: (map['brondolKg'] ?? 0).toDouble(),
@@ -171,6 +233,72 @@ class RestanData {
             (map['terminalRestanList'] ?? [])
                 .map((e) => RestanBlokEntry.fromMap(e))),
       );
+}
+
+class RestanChainEngine {
+  static List<RealisasiLaporan> recalculateChain(
+    List<RealisasiLaporan> laporanList, {
+    Map<String, double> bjrPerBlok = const {},
+    double defaultBjr = 9.0,
+  }) {
+    final sortedAsc = List<RealisasiLaporan>.from(laporanList)
+      ..sort((a, b) => a.tanggal.compareTo(b.tanggal));
+
+    int prevBlokJjg = 0;
+    double prevBlokKg = 0;
+    double prevBlokBrd = 0;
+
+    int prevTermJjg = 0;
+    double prevTermKg = 0;
+    double prevTermBrd = 0;
+
+    for (final lap in sortedAsc) {
+      final isPanenOrRestan = lap.jenisTemplate == JenisTemplate.lhpPanen ||
+          lap.jenisTemplate == JenisTemplate.restanPanen ||
+          lap.jenisTemplate == JenisTemplate.lhpRestanGabungan;
+      if (!isPanenOrRestan) continue;
+
+      final r = lap.restanData ?? RestanData();
+
+      if (lap.blokLhpList.isNotEmpty) {
+        r.syncFromLhp(
+          blokLhpList: lap.blokLhpList,
+          bjrPerBlok: bjrPerBlok,
+          defaultBjr: defaultBjr,
+        );
+      }
+
+      r.restanKmrnJjg = prevBlokJjg + prevTermJjg;
+      r.restanKmrnKg = prevBlokKg + prevTermKg;
+      r.restanKmrnBrndlKg = prevBlokBrd + prevTermBrd;
+
+      if (r.blokRestanList.isEmpty && r.terminalRestanList.isEmpty) {
+        final kirimJjg = r.totalKirimJjg;
+        final kirimKg = r.totalKirimKg;
+        final kirimBrd = r.totalKirimBrndlKg;
+
+        final blokSisaJjg = prevBlokJjg + r.panenHiJjg - kirimJjg;
+        final blokSisaKg = prevBlokKg + r.panenHiKg - kirimKg;
+        final blokSisaBrd = prevBlokBrd + r.brondolKg - kirimBrd;
+
+        prevBlokJjg = blokSisaJjg < 0 ? 0 : blokSisaJjg;
+        prevBlokKg = blokSisaKg < 0 ? 0.0 : blokSisaKg;
+        prevBlokBrd = blokSisaBrd < 0 ? 0.0 : blokSisaBrd;
+      } else {
+        prevBlokJjg = r.totalBlokRestanJjg;
+        prevBlokKg = r.totalBlokRestanKg;
+        prevBlokBrd = r.totalBlokRestanBrndlKg;
+
+        prevTermJjg = r.totalTerminalJjg;
+        prevTermKg = r.totalTerminalKg;
+        prevTermBrd = r.totalTerminalBrndlKg;
+      }
+
+      lap.restanData = r;
+    }
+
+    return sortedAsc;
+  }
 }
 class SubRealisasiItem {
   String subJudul;
@@ -380,6 +508,7 @@ class BlokMasterConfig {
         bjr: (map['bjr'] ?? 9.0).toDouble(),
       );
 }
+
 enum KategoriAbsensi {
   supervisi,
   tkPanen,
@@ -404,7 +533,7 @@ class KaryawanKemandoran {
   String kemandoran;
   String koperasi;
   KategoriAbsensi kategori;
-  String subRawat; // 'Semprot' atau 'Manual' (khusus TK Rawat)
+  String subRawat;
 
   KaryawanKemandoran({
     required this.id,
@@ -469,13 +598,13 @@ class ItemAbsensiKaryawan {
 class LaporanAbsensiHarian {
   String id;
   DateTime tanggal;
-  String afdeling; // misal: Plasma BSP
-  String estate; // misal: PT.STN
+  String afdeling;
+  String estate;
   String kemandoran;
   KategoriAbsensi kategori;
-  String subRawat; // 'Semprot' / 'Manual' / 'Semprot & Manual'
+  String subRawat;
   List<ItemAbsensiKaryawan> anggotaList;
-  List<String> fotoPaths; // minimal 1, maksimal 4 foto (kamera/galeri)
+  List<String> fotoPaths;
   String catatan;
   String updatedBy;
   String updatedAtIso;
