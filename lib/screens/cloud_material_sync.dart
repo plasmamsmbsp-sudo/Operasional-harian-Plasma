@@ -7,6 +7,61 @@ class CloudMaterialSync {
 
   static String get endpointUrl => defaultEndpointUrl;
 
+  static Map<String, dynamic> _normalizeMap(dynamic raw) {
+    if (raw is Map<String, dynamic>) {
+      return raw.map((k, v) => MapEntry(k.toString(), _normalizeValue(v)));
+    }
+    if (raw is Map) {
+      final out = <String, dynamic>{};
+      raw.forEach((k, v) {
+        out[k.toString()] = _normalizeValue(v);
+      });
+      return out;
+    }
+    return <String, dynamic>{};
+  }
+
+  static dynamic _normalizeValue(dynamic val) {
+    if (val is Map) {
+      return _normalizeMap(val);
+    }
+    if (val is List) {
+      return val.map(_normalizeValue).toList();
+    }
+    return val;
+  }
+
+  static List<Map<String, dynamic>> _normalizeMapList(dynamic raw) {
+    if (raw == null) return <Map<String, dynamic>>[];
+
+    dynamic decoded = raw;
+    if (decoded is String && decoded.trim().isNotEmpty) {
+      try {
+        decoded = jsonDecode(decoded);
+      } catch (_) {
+        return <Map<String, dynamic>>[];
+      }
+    }
+
+    if (decoded is! List) return <Map<String, dynamic>>[];
+
+    final out = <Map<String, dynamic>>[];
+    for (final item in decoded) {
+      if (item == null) continue;
+      if (item is Map) {
+        out.add(_normalizeMap(item));
+      } else if (item is String && item.trim().isNotEmpty) {
+        try {
+          final parsed = jsonDecode(item);
+          if (parsed is Map) {
+            out.add(_normalizeMap(parsed));
+          }
+        } catch (_) {}
+      }
+    }
+    return out;
+  }
+
   static Uri _buildUri(String? url, String apiKey, {Map? extraParams}) {
     final raw = (url ?? '').trim().isNotEmpty ? url!.trim() : defaultEndpointUrl;
     final base = Uri.parse(raw);
@@ -28,22 +83,27 @@ class CloudMaterialSync {
     return base.replace(queryParameters: params);
   }
 
-  static void _applyAuthHeaders(HttpClientRequest req, String apiKey,
-      {bool upsert = false}) {
+  static void _applyAuthHeaders(
+    HttpClientRequest req,
+    String apiKey, {
+    bool upsert = false,
+  }) {
     final cleanKey = apiKey.trim();
     req.headers.set('Content-Type', 'application/json');
     req.headers.set('Accept', 'application/json');
     if (cleanKey.isNotEmpty) {
       req.headers.set('apikey', cleanKey);
-      req.headers.set('Authorization', 'Bearer ' + cleanKey);
+      req.headers.set('Authorization', 'Bearer $cleanKey');
     }
     if (upsert) {
       req.headers.set(
-          'Prefer', 'resolution=merge-duplicates,return=representation');
+        'Prefer',
+        'resolution=merge-duplicates,return=representation',
+      );
     }
   }
 
-  static Future pullData({
+  static Future<List<Map<String, dynamic>>> pullData({
     required String apiKey,
     String? url,
     Map? queryParams,
@@ -63,40 +123,31 @@ class CloudMaterialSync {
         );
       }
       if (body.trim().isEmpty) {
-        return [];
+        return <Map<String, dynamic>>[];
       }
 
       final decoded = jsonDecode(body);
       if (decoded is! List) {
-        return [];
+        return <Map<String, dynamic>>[];
       }
 
-      final results = [];
+      final results = <Map<String, dynamic>>[];
       for (final row in decoded) {
-        if (row is Map) {
-          final mapRow = {};
-          row.forEach((k, v) {
-            mapRow[k.toString()] = v;
-          });
-          if (mapRow['payload'] is Map) {
-            final pMap = {};
-            (mapRow['payload'] as Map).forEach((k, v) {
-              pMap[k.toString()] = v;
-            });
-            results.add(pMap);
-          } else if (mapRow['payload'] is String &&
-              (mapRow['payload'] as String).trim().isNotEmpty) {
-            final inner = jsonDecode(mapRow['payload'] as String);
+        if (row is! Map) continue;
+        final mapRow = _normalizeMap(row);
+        final payload = mapRow['payload'];
+
+        if (payload is Map) {
+          results.add(_normalizeMap(payload));
+        } else if (payload is String && payload.trim().isNotEmpty) {
+          try {
+            final inner = jsonDecode(payload);
             if (inner is Map) {
-              final pMap = {};
-              inner.forEach((k, v) {
-                pMap[k.toString()] = v;
-              });
-              results.add(pMap);
+              results.add(_normalizeMap(inner));
             }
-          } else {
-            results.add(mapRow);
-          }
+          } catch (_) {}
+        } else {
+          results.add(mapRow);
         }
       }
       return results;
@@ -105,7 +156,7 @@ class CloudMaterialSync {
     }
   }
 
-  static Future pushData({
+  static Future<void> pushData({
     required List records,
     required String apiKey,
     String? url,
@@ -117,33 +168,27 @@ class CloudMaterialSync {
     final client = HttpClient();
     try {
       final uri = _buildUri(url, apiKey, extraParams: {'on_conflict': 'id'});
-      final rows = [];
+      final rows = <Map<String, dynamic>>[];
 
       for (final item in records) {
+        Map<String, dynamic>? pMap;
         if (item is Map) {
-          final m = {};
-          item.forEach((k, v) {
-            m[k.toString()] = v;
-          });
-          rows.add({
-            'id': (m['id'] ?? '').toString(),
-            'payload': m,
-          });
+          pMap = _normalizeMap(item);
         } else {
           try {
             final dynamic dyn = item;
             final rawJson = dyn.toJson();
             if (rawJson is Map) {
-              final pMap = {};
-              rawJson.forEach((k, v) {
-                pMap[k.toString()] = v;
-              });
-              rows.add({
-                'id': (pMap['id'] ?? '').toString(),
-                'payload': pMap,
-              });
+              pMap = _normalizeMap(rawJson);
             }
           } catch (_) {}
+        }
+
+        if (pMap != null && pMap.isNotEmpty) {
+          rows.add({
+            'id': (pMap['id'] ?? '').toString(),
+            'payload': pMap,
+          });
         }
       }
 
@@ -168,7 +213,7 @@ class CloudMaterialSync {
     }
   }
 
-  static Future syncBidirectional({
+  static Future<List<Map<String, dynamic>>> syncBidirectional({
     required List localRecords,
     required String apiKey,
     String? url,
@@ -186,19 +231,6 @@ class CloudMaterialSync {
       url: url,
       queryParams: queryParams,
     );
-    if (pulled is List) {
-      final out = [];
-      for (final item in pulled) {
-        if (item is Map) {
-          final m = {};
-          item.forEach((k, v) {
-            m[k.toString()] = v;
-          });
-          out.add(m);
-        }
-      }
-      return out;
-    }
-    return [];
+    return _normalizeMapList(pulled);
   }
 }
