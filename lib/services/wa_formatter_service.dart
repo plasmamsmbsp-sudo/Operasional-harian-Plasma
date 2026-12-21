@@ -56,6 +56,13 @@ class WaFormatterService {
     return NumberFormat(pattern, 'id_ID').format(fixed);
   }
 
+  /// Format khusus material untuk WA: selalu 2 desimal (tidak dibulatkan ke bilangan bulat).
+  static String fmtMaterial(double val) {
+    if (val.isNaN || val.isInfinite) return '0,00';
+    final fixed = double.parse(val.toStringAsFixed(2));
+    return NumberFormat('#,##0.00', 'id_ID').format(fixed);
+  }
+
   static String generateWhatsAppText(
     RealisasiLaporan data, {
     List<WaMaterialItem> materialItems = const [],
@@ -104,12 +111,12 @@ class WaFormatterService {
       final sisa = (dasar - pakaiShi) < 0 ? 0.0 : (dasar - pakaiShi);
 
       sb.writeln('  - *${m.nama}*');
-      sb.writeln('    Kebutuhan : ${fmtNum(keb, maxDec: 3)} ${m.satuan}');
+      sb.writeln('    Kebutuhan : ${fmtMaterial(keb)} ${m.satuan}');
       sb.writeln(
-          '    Pakai HI  : *${fmtNum(pakaiHi, maxDec: 3)} ${m.satuan}* (${fmtNum(hiHa)} Ha)');
+          '    Pakai HI  : *${fmtMaterial(pakaiHi)} ${m.satuan}* (${fmtNum(hiHa)} Ha)');
       sb.writeln(
-          '    Pakai SHI : *${fmtNum(pakaiShi, maxDec: 3)} ${m.satuan}* (${fmtNum(shiHa)} Ha)');
-      sb.writeln('    Sisa      : *${fmtNum(sisa, maxDec: 3)} ${m.satuan}*');
+          '    Pakai SHI : *${fmtMaterial(pakaiShi)} ${m.satuan}* (${fmtNum(shiHa)} Ha)');
+      sb.writeln('    Sisa      : *${fmtMaterial(sisa)} ${m.satuan}*');
     }
     return sb.toString().trimRight();
   }
@@ -297,7 +304,8 @@ class WaFormatterService {
         '*TOTAL RESTAN HI : ${r.restanHiJjg} jjg (${fmtNum(r.restanHiKg)} kg) | Brdl ${fmtNum(r.restanHiBrndlKg)} kg*');
 
     if (data.catatan.isNotEmpty) {
-      sb.writeln('\nCatatan: ${data.catatan}');
+      sb.writeln('
+Catatan: ${data.catatan}');
     }
     return sb.toString().trim();
   }
@@ -334,7 +342,8 @@ class WaFormatterService {
     if (matBlock.isNotEmpty) sb.writeln(matBlock);
 
     if (data.catatan.isNotEmpty) {
-      sb.writeln('\nCatatan: ${data.catatan}');
+      sb.writeln('
+Catatan: ${data.catatan}');
     }
     return sb.toString().trim();
   }
@@ -368,7 +377,8 @@ class WaFormatterService {
     if (matBlock.isNotEmpty) sb.writeln(matBlock);
 
     if (data.catatan.isNotEmpty) {
-      sb.writeln('\nCatatan: ${data.catatan}');
+      sb.writeln('
+Catatan: ${data.catatan}');
     }
     return sb.toString().trim();
   }
@@ -398,7 +408,8 @@ class WaFormatterService {
     if (matBlock.isNotEmpty) sb.writeln(matBlock);
 
     if (data.catatan.isNotEmpty) {
-      sb.writeln('\nCatatan: ${data.catatan}');
+      sb.writeln('
+Catatan: ${data.catatan}');
     }
     return sb.toString().trim();
   }
