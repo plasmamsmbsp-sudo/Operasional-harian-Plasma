@@ -304,8 +304,7 @@ class WaFormatterService {
         '*TOTAL RESTAN HI : ${r.restanHiJjg} jjg (${fmtNum(r.restanHiKg)} kg) | Brdl ${fmtNum(r.restanHiBrndlKg)} kg*');
 
     if (data.catatan.isNotEmpty) {
-      sb.writeln('
-Catatan: ${data.catatan}');
+      sb.writeln('\nCatatan: ${data.catatan}');
     }
     return sb.toString().trim();
   }
@@ -342,8 +341,7 @@ Catatan: ${data.catatan}');
     if (matBlock.isNotEmpty) sb.writeln(matBlock);
 
     if (data.catatan.isNotEmpty) {
-      sb.writeln('
-Catatan: ${data.catatan}');
+      sb.writeln('\nCatatan: ${data.catatan}');
     }
     return sb.toString().trim();
   }
@@ -377,8 +375,7 @@ Catatan: ${data.catatan}');
     if (matBlock.isNotEmpty) sb.writeln(matBlock);
 
     if (data.catatan.isNotEmpty) {
-      sb.writeln('
-Catatan: ${data.catatan}');
+      sb.writeln('\nCatatan: ${data.catatan}');
     }
     return sb.toString().trim();
   }
@@ -408,8 +405,7 @@ Catatan: ${data.catatan}');
     if (matBlock.isNotEmpty) sb.writeln(matBlock);
 
     if (data.catatan.isNotEmpty) {
-      sb.writeln('
-Catatan: ${data.catatan}');
+      sb.writeln('\nCatatan: ${data.catatan}');
     }
     return sb.toString().trim();
   }
