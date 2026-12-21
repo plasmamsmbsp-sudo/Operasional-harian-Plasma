@@ -4016,10 +4016,7 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
 
     String fmtAngkaSatuan(double v, String sat) {
       final s = sat.trim().isEmpty ? (isPup ? 'Kg' : 'L') : sat.trim();
-      if (s.toLowerCase() == 'kg') {
-        return '${_fmtNum(v, dec: 0)} $s';
-      }
-      return '${_fmtNum(v)} $s';
+      return '${_fmtNum(v, dec: 2)} $s';
     }
 
     final rincianBlok = List<Map<String, dynamic>>.from(
@@ -4984,7 +4981,7 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
                     const SizedBox(height: 10),
                     if (tabAktif != 'poster_img') ...[
                       Container(
-                        constraints: const BoxConstraints(maxHeight: 290),
+                        constraints: const BoxConstraints(maxHeight: 420),
                         width: double.infinity,
                         padding: const EdgeInsets.all(10),
                         decoration: BoxDecoration(
