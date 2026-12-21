@@ -7,23 +7,23 @@ class CloudMaterialSync {
 
   static String get endpointUrl => defaultEndpointUrl;
 
-  static Map<String, dynamic> _normalizeMap(dynamic raw) {
+  static Map<String, dynamic> normalizeMap(dynamic raw) {
     if (raw is Map<String, dynamic>) {
-      return raw.map((k, v) => MapEntry(k.toString(), _normalizeValue(v)));
+      return raw.map((k, v) => MapEntry(k.toString(), normalizeValue(v)));
     }
     if (raw is Map) {
       final out = <String, dynamic>{};
       raw.forEach((k, v) {
-        out[k.toString()] = _normalizeValue(v);
+        out[k.toString()] = normalizeValue(v);
       });
       return out;
     }
     return <String, dynamic>{};
   }
 
-  static dynamic _normalizeValue(dynamic val) {
+  static dynamic normalizeValue(dynamic val) {
     if (val is Map) {
-      return _normalizeMap(val);
+      return normalizeMap(val);
     }
     if (val is List) {
       return val.map(_normalizeValue).toList();
@@ -31,7 +31,7 @@ class CloudMaterialSync {
     return val;
   }
 
-  static List<Map<String, dynamic>> _normalizeMapList(dynamic raw) {
+  static List<Map<String, dynamic>> normalizeMapList(dynamic raw) {
     if (raw == null) return <Map<String, dynamic>>[];
 
     dynamic decoded = raw;
@@ -49,12 +49,12 @@ class CloudMaterialSync {
     for (final item in decoded) {
       if (item == null) continue;
       if (item is Map) {
-        out.add(_normalizeMap(item));
+        out.add(normalizeMap(item));
       } else if (item is String && item.trim().isNotEmpty) {
         try {
           final parsed = jsonDecode(item);
           if (parsed is Map) {
-            out.add(_normalizeMap(parsed));
+            out.add(normalizeMap(parsed));
           }
         } catch (_) {}
       }
@@ -134,16 +134,16 @@ class CloudMaterialSync {
       final results = <Map<String, dynamic>>[];
       for (final row in decoded) {
         if (row is! Map) continue;
-        final mapRow = _normalizeMap(row);
+        final mapRow = normalizeMap(row);
         final payload = mapRow['payload'];
 
         if (payload is Map) {
-          results.add(_normalizeMap(payload));
+          results.add(normalizeMap(payload));
         } else if (payload is String && payload.trim().isNotEmpty) {
           try {
             final inner = jsonDecode(payload);
             if (inner is Map) {
-              results.add(_normalizeMap(inner));
+              results.add(normalizeMap(inner));
             }
           } catch (_) {}
         } else {
@@ -173,13 +173,13 @@ class CloudMaterialSync {
       for (final item in records) {
         Map<String, dynamic>? pMap;
         if (item is Map) {
-          pMap = _normalizeMap(item);
+          pMap = normalizeMap(item);
         } else {
           try {
             final dynamic dyn = item;
             final rawJson = dyn.toJson();
             if (rawJson is Map) {
-              pMap = _normalizeMap(rawJson);
+              pMap = normalizeMap(rawJson);
             }
           } catch (_) {}
         }
@@ -231,6 +231,6 @@ class CloudMaterialSync {
       url: url,
       queryParams: queryParams,
     );
-    return _normalizeMapList(pulled);
+    return normalizeMapList(pulled);
   }
 }

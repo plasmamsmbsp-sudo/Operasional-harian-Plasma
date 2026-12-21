@@ -1635,8 +1635,9 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
     }
   }
 
-  String _hitungSidikJariRemote(List<Map<String, dynamic>> payloads) {
-    final normalized = payloads.map((raw) {
+  String _hitungSidikJariRemote(List<dynamic> payloads) {
+    final safePayloads = CloudMaterialSync.normalizeMapList(payloads);
+    final normalized = safePayloads.map((raw) {
       final it = MaterialBlokItem.fromJson(raw);
       return '${it.id}|${it.afdeling}|${it.tanggal}|${it.pekerjaan}|${it.blok}|'
           '${it.realisasiHiAman.toStringAsFixed(2)}|${it.realisasiShiAman.toStringAsFixed(2)}|'
@@ -1648,11 +1649,12 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
     return normalized.join(';;');
   }
 
-  void _terapkanDataRemoteKeAplikasi(List<Map<String, dynamic>> remotePayloads) {
-    if (remotePayloads.isEmpty) return;
+  void _terapkanDataRemoteKeAplikasi(List<dynamic> remotePayloads) {
+    final safePayloads = CloudMaterialSync.normalizeMapList(remotePayloads);
+    if (safePayloads.isEmpty) return;
 
     final Map<String, Map<String, MaterialBlokItem>> groupedByUd = {};
-    for (final raw in remotePayloads) {
+    for (final raw in safePayloads) {
       try {
         final parsed = MaterialBlokItem.fromJson(raw);
         if (parsed.blok.trim().isEmpty) continue;
@@ -1717,11 +1719,12 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
 
     _isRealtimePolling = true;
     try {
-      final remotePayloads = await CloudMaterialSync.syncBidirectional(
+      final rawRemote = await CloudMaterialSync.syncBidirectional(
         localRecords: _items,
         apiKey: _supabaseAnonKey,
         url: endpoint,
       );
+      final remotePayloads = CloudMaterialSync.normalizeMapList(rawRemote);
       if (remotePayloads.isEmpty) return;
 
       final fp = _hitungSidikJariRemote(remotePayloads);
@@ -1762,11 +1765,12 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
 
     try {
       await _saveData(showSnack: false);
-      final remotePayloads = await CloudMaterialSync.syncBidirectional(
+      final rawRemote = await CloudMaterialSync.syncBidirectional(
         localRecords: _items,
         apiKey: _supabaseAnonKey,
         url: endpoint,
       );
+      final remotePayloads = CloudMaterialSync.normalizeMapList(rawRemote);
 
       if (pullFirst && remotePayloads.isNotEmpty) {
         _terapkanDataRemoteKeAplikasi(remotePayloads);
@@ -1961,8 +1965,13 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
               .toList();
         }
         if (root['byUnitDate'] is Map) {
-          _allByUnitDate =
-              Map<String, dynamic>.from(root['byUnitDate'] as Map);
+          final rawUd = Map<String, dynamic>.from(root['byUnitDate'] as Map);
+          _allByUnitDate = rawUd.map(
+            (k, v) => MapEntry(
+              k.toString(),
+              CloudMaterialSync.normalizeMapList(v),
+            ),
+          );
           _hitungUlangShiBulanBerjalan(
             afdeling: _afdeling,
             tanggalAcuan: _tanggal,
@@ -2007,8 +2016,7 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
           apiKey: _supabaseAnonKey,
           url: ep,
         ).then((_) {
-          _lastRemoteFingerprint = _hitungSidikJariRemote(
-              _items.map((e) => e.toJson()).toList());
+          _lastRemoteFingerprint = _hitungSidikJariRemote(CloudMaterialSync.normalizeMapList(_items.map((e) => e.toJson()).toList()));
         }).catchError((_) {}),
       );
     }
