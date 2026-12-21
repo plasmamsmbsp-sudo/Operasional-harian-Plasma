@@ -26,7 +26,7 @@ class CloudMaterialSync {
       return normalizeMap(val);
     }
     if (val is List) {
-      return val.map(_normalizeValue).toList();
+      return val.map(normalizeValue).toList();
     }
     return val;
   }
