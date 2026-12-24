@@ -246,6 +246,7 @@ class MasterBlokKerja {
   final ModeSatuanBlok modeSatuan;
   final double luasHa;
   final int pokok;
+  final double sph;
   final double rencanaPekerjaan;
   final String satuanRencana;
   final List<MasterMaterialDosis> materialList;
@@ -259,6 +260,7 @@ class MasterBlokKerja {
     this.modeSatuan = ModeSatuanBlok.ha,
     this.luasHa = 0,
     this.pokok = 0,
+    this.sph = 136,
     this.rencanaPekerjaan = 0,
     this.satuanRencana = 'Ha',
     this.materialList = const [],
@@ -279,6 +281,7 @@ class MasterBlokKerja {
         'modeSatuan': modeSatuan.name,
         'luasHa': luasHa,
         'pokok': pokok,
+        'sph': sph,
         'rencanaPekerjaan': rencanaPekerjaan,
         'satuanRencana': satuanRencana,
         'materialList': materialList.map((e) => e.toJson()).toList(),
@@ -293,6 +296,7 @@ class MasterBlokKerja {
         modeSatuan: modeSatuanBlokFromStr(j['modeSatuan']?.toString()),
         luasHa: (j['luasHa'] as num?)?.toDouble() ?? 0,
         pokok: (j['pokok'] as num?)?.toInt() ?? 0,
+        sph: (j['sph'] as num?)?.toDouble() ?? 136,
         rencanaPekerjaan: (j['rencanaPekerjaan'] as num?)?.toDouble() ?? 0,
         satuanRencana: (j['satuanRencana'] ?? 'Ha').toString(),
         materialList: (j['materialList'] is List)
@@ -2153,6 +2157,7 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
     final blokKodeCtrl = TextEditingController();
     final luasHaCtrl = TextEditingController();
     final pokokCtrl = TextEditingController(text: '0');
+    final sphMasterCtrl = TextEditingController(text: '136');
     final rencanaCtrl = TextEditingController();
     final satuanRenCtrl = TextEditingController();
 
@@ -2359,14 +2364,34 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
                     if (modeAktif == ModeSatuanBlok.pokok ||
                         modeAktif == ModeSatuanBlok.haDanPokok) ...[
                       const SizedBox(height: 8),
-                      TextField(
-                        controller: pokokCtrl,
-                        keyboardType: TextInputType.number,
-                        decoration: const InputDecoration(
-                          labelText: 'Jumlah Pokok',
-                          isDense: true,
-                          border: OutlineInputBorder(),
-                        ),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: TextField(
+                              controller: pokokCtrl,
+                              keyboardType: TextInputType.number,
+                              decoration: const InputDecoration(
+                                labelText: 'Jumlah Pokok',
+                                isDense: true,
+                                border: OutlineInputBorder(),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: TextField(
+                              controller: sphMasterCtrl,
+                              keyboardType:
+                                  const TextInputType.numberWithOptions(
+                                      decimal: true),
+                              decoration: const InputDecoration(
+                                labelText: 'SPH (Pokok/Ha)',
+                                isDense: true,
+                                border: OutlineInputBorder(),
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                     ],
                     const SizedBox(height: 8),
@@ -2586,6 +2611,11 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
                                 modeSatuan: modeAktif,
                                 luasHa: haVal,
                                 pokok: pkkVal,
+                                sph: pD(sphMasterCtrl.text) > 0
+                                    ? pD(sphMasterCtrl.text)
+                                    : (haVal > 0 && pkkVal > 0
+                                        ? pkkVal / haVal
+                                        : 136),
                                 rencanaPekerjaan: renVal,
                                 satuanRencana: satRen,
                                 materialList: draftMaterials
@@ -2636,7 +2666,7 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
                                 fontSize: 12, fontWeight: FontWeight.bold),
                           ),
                           subtitle: Text(
-                            'Ha: ${_fmtNum(b.luasHa)} | Pokok: ${_fmtInt(b.pokok)} | Rencana: ${_fmtNum(b.rencanaEfektif)} ${b.satuanRencana} | Mat: ${b.materialList.length}',
+                            'Ha: ${_fmtNum(b.luasHa)} | Pokok: ${_fmtInt(b.pokok)} | SPH: ${_fmtNum(b.sph > 0 ? b.sph : 136, dec: 0)} | Rencana: ${_fmtNum(b.rencanaEfektif)} ${b.satuanRencana} | Mat: ${b.materialList.length}',
                             style: const TextStyle(fontSize: 11),
                           ),
                           trailing: IconButton(
@@ -2796,6 +2826,10 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
         modeSatuan = isPupMb ? ModeSatuanBlok.pokok : mb.modeSatuan;
         luasHaCtrl.text = mb.luasHa.toString();
         pokokCtrl.text = mb.pokok.toString();
+        sphCtrl.text = (mb.sph > 0
+                ? mb.sph
+                : (mb.luasHa > 0 && mb.pokok > 0 ? mb.pokok / mb.luasHa : 136))
+            .toStringAsFixed(1);
         final renMb = isPupMb
             ? (mb.rencanaEfektif > 0
                 ? mb.rencanaEfektif
@@ -3035,15 +3069,36 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
                   ],
                   if (modeSatuan == ModeSatuanBlok.pokok ||
                       modeSatuan == ModeSatuanBlok.haDanPokok) ...[
-                    TextField(
-                      controller: pokokCtrl,
-                      keyboardType: TextInputType.number,
-                      onChanged: (_) => setModal(sinkronOtomatis),
-                      decoration: const InputDecoration(
-                        labelText: 'Jumlah Pokok',
-                        isDense: true,
-                        border: OutlineInputBorder(),
-                      ),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            controller: pokokCtrl,
+                            keyboardType: TextInputType.number,
+                            onChanged: (_) => setModal(sinkronOtomatis),
+                            decoration: const InputDecoration(
+                              labelText: 'Jumlah Pokok',
+                              isDense: true,
+                              border: OutlineInputBorder(),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: TextField(
+                            controller: sphCtrl,
+                            keyboardType:
+                                const TextInputType.numberWithOptions(
+                                    decimal: true),
+                            onChanged: (_) => setModal(sinkronOtomatis),
+                            decoration: const InputDecoration(
+                              labelText: 'SPH (Pokok/Ha)',
+                              isDense: true,
+                              border: OutlineInputBorder(),
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                     const SizedBox(height: 8),
                   ],
@@ -3145,10 +3200,9 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
                         Expanded(
                           child: TextField(
                             controller: hiPkkCtrl,
-                            keyboardType: TextInputType.number,
-                            onChanged: (_) => setModal(sinkronOtomatis),
+                            readOnly: true,
                             decoration: InputDecoration(
-                              labelText: 'Isi Pokok HI',
+                              labelText: 'Pokok HI (Auto dari Kg)',
                               isDense: true,
                               border: const OutlineInputBorder(),
                             ),
@@ -3174,11 +3228,9 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
                         Expanded(
                           child: TextField(
                             controller: hiHaPupukCtrl,
-                            keyboardType: const TextInputType.numberWithOptions(
-                                decimal: true),
-                            onChanged: (_) => setModal(sinkronOtomatis),
+                            readOnly: true,
                             decoration: InputDecoration(
-                              labelText: 'Ha HI (Auto/Isi)',
+                              labelText: 'Ha HI (Auto dari Kg/SPH)',
                               isDense: true,
                               border: const OutlineInputBorder(),
                             ),
