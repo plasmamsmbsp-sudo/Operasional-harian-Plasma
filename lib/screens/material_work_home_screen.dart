@@ -1437,13 +1437,10 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
       }
 
       if (dosisAcuanPupuk > 0 && hiKgInput > 0) {
-        final sphAktif = sph > 0
-            ? sph
-            : (mb != null && mb.sphEfektif > 0 ? mb.sphEfektif : 136.0);
         final calcPup = _hitungPupukDariKg(
           realisasiKg: hiKgInput,
           dosisKgPerPokok: dosisAcuanPupuk,
-          sphBlok: sphAktif,
+          sphBlok: sph,
         );
         hiPkkInput = (calcPup['pokokBulat'] ?? 0.0).round();
         hiPkkCtrl.text = hiPkkInput.toString();
@@ -2696,54 +2693,6 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
                         ),
                       ],
                     ),
-                    if (pekDipilih.toLowerCase().contains('pupuk')) ...[
-                      Builder(builder: (_) {
-                        final dp = _hitungDataSistematisBulanIni(pekDipilih);
-                        final rHa = (dp['shiBulanHa'] as double?) ?? 0.0;
-                        final rPkk = (dp['shiBulanPokok'] as int?) ?? 0;
-                        final rKg = (dp['shiBulanKg'] as double?) ?? 0.0;
-                        final rekapMat = List<Map<String, dynamic>>.from(
-                            (dp['rekapMaterial'] as List?) ?? const []);
-                        final pakaiMat = rekapMat.fold<double>(
-                            0.0, (acc, m) => acc + ((m['shi'] as double?) ?? 0.0));
-                        final sisaMat = rekapMat.fold<double>(
-                            0.0, (acc, m) => acc + ((m['sisa'] as double?) ?? 0.0));
-                        return Container(
-                          width: double.infinity,
-                          margin: const EdgeInsets.only(top: 6, bottom: 8),
-                          padding: const EdgeInsets.all(10),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFFECFDF5),
-                            borderRadius: BorderRadius.circular(10),
-                            border: Border.all(color: const Color(0xFF6EE7B7)),
-                          ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              const Text(
-                                'Rekap Master Pupuk (SHI)',
-                                style: TextStyle(
-                                    fontSize: 11.5,
-                                    fontWeight: FontWeight.w900,
-                                    color: Color(0xFF065F46)),
-                              ),
-                              Text(
-                                'Realisasi Ha: ${_fmtNum(rHa)} Ha | Pokok: ${_fmtInt(rPkk)} | Kg: ${_fmtNum(rKg, dec: 0)} Kg',
-                                style: const TextStyle(
-                                    fontSize: 11, fontWeight: FontWeight.w700),
-                              ),
-                              Text(
-                                'Penggunaan Material: ${_fmtNum(pakaiMat, dec: 0)} Kg | Sisa Material: ${_fmtNum(sisaMat, dec: 0)} Kg',
-                                style: const TextStyle(
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w700,
-                                    color: Color(0xFFB45309)),
-                              ),
-                            ],
-                          ),
-                        );
-                      }),
-                    ],
                     const Divider(),
                     ...blokDiJenisIni.map((b) => ListTile(
                           dense: true,
@@ -3155,36 +3104,15 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
                   ],
                   if (modeSatuan == ModeSatuanBlok.pokok ||
                       modeSatuan == ModeSatuanBlok.haDanPokok) ...[
-                    Row(
-                      children: [
-                        Expanded(
-                          child: TextField(
-                            controller: pokokCtrl,
-                            keyboardType: TextInputType.number,
-                            onChanged: (_) => setModal(sinkronOtomatis),
-                            decoration: const InputDecoration(
-                              labelText: 'Jumlah Pokok',
-                              isDense: true,
-                              border: OutlineInputBorder(),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: TextField(
-                            controller: sphCtrl,
-                            keyboardType:
-                                const TextInputType.numberWithOptions(
-                                    decimal: true),
-                            onChanged: (_) => setModal(sinkronOtomatis),
-                            decoration: const InputDecoration(
-                              labelText: 'SPH (Pkk/Ha)',
-                              isDense: true,
-                              border: OutlineInputBorder(),
-                            ),
-                          ),
-                        ),
-                      ],
+                    TextField(
+                      controller: pokokCtrl,
+                      keyboardType: TextInputType.number,
+                      onChanged: (_) => setModal(sinkronOtomatis),
+                      decoration: const InputDecoration(
+                        labelText: 'Jumlah Pokok',
+                        isDense: true,
+                        border: OutlineInputBorder(),
+                      ),
                     ),
                     const SizedBox(height: 8),
                   ],
@@ -3260,7 +3188,7 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
                                 decimal: true),
                             onChanged: (_) => setModal(sinkronOtomatis),
                             decoration: InputDecoration(
-                              labelText: 'Realisasi Manual Kg HI',
+                              labelText: 'Realisasi KG Pupuk (HI)',
                               isDense: true,
                               border: const OutlineInputBorder(),
                             ),
@@ -3288,7 +3216,7 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
                             controller: hiPkkCtrl,
                             readOnly: true,
                             decoration: InputDecoration(
-                              labelText: 'Pokok HI (Otomatis)',
+                              labelText: 'Pokok HI (Auto Dosis)',
                               isDense: true,
                               border: const OutlineInputBorder(),
                             ),
@@ -3316,7 +3244,7 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
                             controller: hiHaPupukCtrl,
                             readOnly: true,
                             decoration: InputDecoration(
-                              labelText: 'Ha HI (Otomatis dr SPH)',
+                              labelText: 'Luas Ha HI (Auto SPH)',
                               isDense: true,
                               border: const OutlineInputBorder(),
                             ),
@@ -5569,7 +5497,7 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
                       const SizedBox(height: 3),
                       if (isPupukAktif)
                         Text(
-                          'Realisasi Ha: ${_fmtNum(ringAktif['haPupukShi'] ?? 0)} Ha | Pokok: ${_fmtInt((ringAktif['pokokShi'] ?? 0).round())} | Kg: ${_fmtNum(ringAktif['shiKg'] ?? 0, dec: 0)} Kg | Penggunaan Material: ${_fmtNum(ringAktif['totalPakai'] ?? 0, dec: 0)} $satMatAktif | Sisa Material: ${_fmtNum(ringAktif['sisaMaterial'] ?? 0, dec: 0)} $satMatAktif',
+                          'Real KG: ${_fmtNum(ringAktif['shiKg'] ?? 0, dec: 0)} Kg | Auto Luas: ${_fmtNum(ringAktif['haPupukShi'] ?? 0)} Ha | Auto Pokok: ${_fmtInt((ringAktif['pokokShi'] ?? 0).round())} | Pakai: ${_fmtNum(ringAktif['totalPakai'] ?? 0, dec: 0)} $satMatAktif | Sisa: ${_fmtNum(ringAktif['sisaMaterial'] ?? 0, dec: 0)} $satMatAktif',
                           style: const TextStyle(
                               color: Color(0xFFFEF08A),
                               fontSize: 10.5,
@@ -5664,13 +5592,9 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
                             ),
                             const SizedBox(height: 2),
                             Text(
-                              itemPupuk
-                                  ? 'Kg HI/SHI: ${_fmtNum(item.realisasiHiKgAman, dec: 0)} / ${_fmtNum(item.realisasiShiKgAman, dec: 0)} Kg | Ha HI/SHI: ${_fmtNum(item.realisasiHaPupukHiAman)} / ${_fmtNum(item.realisasiHaPupukShiAman)} Ha | Sisa Ha: ${_fmtNum(item.sisaHa)} Ha (${_fmtNum(item.persenLuasan, dec: 1)}%)'
-                                  : 'Real HI/SHI: ${_fmtNum(item.realisasiHiAman)} / ${_fmtNum(item.realisasiShiAman)} ${item.satuanPlan} | Sisa Ha: ${_fmtNum(item.sisaHa)} Ha (% Luas: ${_fmtNum(item.persenLuasan, dec: 1)}%)',
-                              style: const TextStyle(
-                                  fontSize: 11.5,
-                                  fontWeight: FontWeight.w700,
-                                  color: Color(0xFF065F46)),
+                            isPupukCard
+                                ? 'Real KG HI/SHI: ${_fmtNum(item.hi)} / ${_fmtNum(item.shi)} Kg | Auto Pokok: ${_fmtInt(item.hiPokok)} | Auto Luas: ${_fmtNum(haRealBlok)} Ha (Sisa ${_fmtNum(sisaHaBlok)} Ha)'
+                                : 'Real HI/SHI: ${_fmtNum(item.hi)} / ${_fmtNum(item.shi)} ${item.satuan} | Sisa Ha: ${_fmtNum(sisaHaBlok)} Ha (% Luas: ${_fmtNum(pctLuasBlok, dec: 1)}%)'),
                             ),
                             if (item.jumlahTk > 0) ...[
                               const SizedBox(height: 2),
