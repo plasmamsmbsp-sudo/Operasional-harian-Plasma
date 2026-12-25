@@ -2636,9 +2636,10 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
                                       ? (pkkVal / haVal)
                                       : 136.0);
                               final satRen = satuanRenCtrl.text.trim().isEmpty
-                                  ? (modeAktif == ModeSatuanBlok.pokok
+                                  ? (modeAktuan := modeAktif,
+                                    modeAktuan == ModeSatuanBlok.pokok
                                       ? 'Pokok'
-                                      : 'Ha')
+                                      : 'Ha')[1]
                                   : satuanRenCtrl.text.trim();
                               final renVal = rencanaCtrl.text.trim().isEmpty
                                   ? (modeAktif == ModeSatuanBlok.pokok
@@ -2696,6 +2697,54 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
                         ),
                       ],
                     ),
+                    if (pekDipilih.toLowerCase().contains('pupuk')) ...[
+                      Builder(builder: (_) {
+                        final dp = _hitungDataSistematisBulanIni(pekDipilih);
+                        final rHa = (dp['shiBulanHa'] as double?) ?? 0.0;
+                        final rPkk = (dp['shiBulanPokok'] as int?) ?? 0;
+                        final rKg = (dp['shiBulanKg'] as double?) ?? 0.0;
+                        final rekapMat = List<Map<String, dynamic>>.from(
+                            (dp['rekapMaterial'] as List?) ?? const []);
+                        final pakaiMat = rekapMat.fold<double>(
+                            0.0, (acc, m) => acc + ((m['shi'] as double?) ?? 0.0));
+                        final sisaMat = rekapMat.fold<double>(
+                            0.0, (acc, m) => acc + ((m['sisa'] as double?) ?? 0.0));
+                        return Container(
+                          width: double.infinity,
+                          margin: const EdgeInsets.only(top: 6, bottom: 8),
+                          padding: const EdgeInsets.all(10),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFECFDF5),
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(color: const Color(0xFF6EE7B7)),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Text(
+                                'Rekap Master Pupuk (SHI)',
+                                style: TextStyle(
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w900,
+                                    color: Color(0xFF065F46)),
+                              ),
+                              Text(
+                                'Realisasi Ha: ${_fmtNum(rHa)} Ha | Pokok: ${_fmtInt(rPkk)} | Kg: ${_fmtNum(rKg, dec: 0)} Kg',
+                                style: const TextStyle(
+                                    fontSize: 11, fontWeight: FontWeight.w700),
+                              ),
+                              Text(
+                                'Penggunaan Material: ${_fmtNum(pakaiMat, dec: 0)} Kg | Sisa Material: ${_fmtNum(sisaMat, dec: 0)} Kg',
+                                style: const TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w700,
+                                    color: Color(0xFFB45309)),
+                              ),
+                            ],
+                          ),
+                        );
+                      }),
+                    ],
                     const Divider(),
                     ...blokDiJenisIni.map((b) => ListTile(
                           dense: true,
@@ -2706,7 +2755,7 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
                                 fontSize: 12, fontWeight: FontWeight.bold),
                           ),
                           subtitle: Text(
-                            'Ha: ${_fmtNum(b.luasHa)} | Pokok: ${_fmtInt(b.pokok)} | SPH: ${_fmtNum(b.sphEfektif, dec: 1)} | Rencana: ${_fmtNum(b.rencanaEfektif)} ${b.satuanRencana} | Mat: ${b.materialList.length}',
+                            'Ha: ${_fmtNum(b.luasHa)} | Pokok: ${_fmtInt(b.pokok)} | Rencana: ${_fmtNum(b.rencanaEfektif)} ${b.satuanRencana} | Mat: ${b.materialList.length}',
                             style: const TextStyle(fontSize: 11),
                           ),
                           trailing: IconButton(
@@ -5519,9 +5568,18 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
                             fontWeight: FontWeight.w800),
                       ),
                       const SizedBox(height: 3),
+                      if (isPupukAktif)
+                        Text(
+                          'Realisasi Ha: ${_fmtNum(ringAktif['haPupukShi'] ?? 0)} Ha | Pokok: ${_fmtInt((ringAktif['pokokShi'] ?? 0).round())} | Kg: ${_fmtNum(ringAktif['shiKg'] ?? 0, dec: 0)} Kg | Penggunaan Material: ${_fmtNum(ringAktif['totalPakai'] ?? 0, dec: 0)} $satMatAktif | Sisa Material: ${_fmtNum(ringAktif['sisaMaterial'] ?? 0, dec: 0)} $satMatAktif',
+                          style: const TextStyle(
+                              color: Color(0xFFFEF08A),
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w800),
+                        ),
+                      const SizedBox(height: 3),
                       Text(
                         isPupukAktif
-                            ? 'Pupuk Rekap -> Ha: ${_fmtNum(ringAktif['haPupukShi'] ?? 0)}/${_fmtNum(ringAktif['luas'] ?? 0)} (Sisa ${_fmtNum(ringAktif['sisaHa'] ?? 0)}) | Pokok: ${_fmtInt((ringAktif['pokokShi'] ?? 0).round())}/${_fmtInt((ringAktif['pokok'] ?? 0).round())} | Kg: ${_fmtNum(ringAktif['shiKg'] ?? 0, dec: 0)}/${_fmtNum(ringAktif['kebutuhan'] ?? 0, dec: 0)} (Sisa ${_fmtNum(ringAktif['sisaMaterial'] ?? 0, dec: 0)}) | TK: ${(ringAktif['totalTk'] ?? 0).toInt()} Org'
+                            ? 'TK HI: ${(ringAktif['totalTk'] ?? 0).toInt()} Org | Output/TK: ${_fmtNum(ringAktif['outputHaPerTk'] ?? 0)} Ha/TK • ${_fmtNum(ringAktif['outputKgPerTk'] ?? 0, dec: 0)} Kg/TK'
                             : 'TK HI: ${(ringAktif['totalTk'] ?? 0).toInt()} Org | Output/TK: ${_fmtNum(ringAktif['outputHaPerTk'] ?? 0)} Ha/TK',
                         style: const TextStyle(
                             color: Colors.white,
