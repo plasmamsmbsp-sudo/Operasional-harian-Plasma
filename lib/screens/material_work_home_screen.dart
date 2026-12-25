@@ -2636,10 +2636,9 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
                                       ? (pkkVal / haVal)
                                       : 136.0);
                               final satRen = satuanRenCtrl.text.trim().isEmpty
-                                  ? (modeAktuan := modeAktif,
-                                    modeAktuan == ModeSatuanBlok.pokok
+                                  ? (modeAktif == ModeSatuanBlok.pokok
                                       ? 'Pokok'
-                                      : 'Ha')[1]
+                                      : 'Ha')
                                   : satuanRenCtrl.text.trim();
                               final renVal = rencanaCtrl.text.trim().isEmpty
                                   ? (modeAktif == ModeSatuanBlok.pokok
