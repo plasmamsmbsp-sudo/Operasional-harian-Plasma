@@ -233,4 +233,30 @@ class CloudMaterialSync {
     );
     return normalizeMapList(pulled);
   }
+
+  static Future<void> deleteRecord({
+    required String id,
+    required String apiKey,
+    String? url,
+  }) async {
+    final cleanId = id.trim();
+    if (cleanId.isEmpty) return;
+
+    final client = HttpClient();
+    try {
+      final uri = _buildUri(url, apiKey, extraParams: {'id': 'eq.$cleanId'});
+      final req = await client.deleteUrl(uri);
+      _applyAuthHeaders(req, apiKey, upsert: false);
+      final res = await req.close();
+      final body = await res.transform(utf8.decoder).join();
+      if (res.statusCode < 200 || res.statusCode >= 300) {
+        throw HttpException(
+          'Delete gagal (HTTP ${res.statusCode}): $body',
+          uri: uri,
+        );
+      }
+    } finally {
+      client.close(force: true);
+    }
+  }
 }
