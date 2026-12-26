@@ -850,7 +850,7 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
     if ((widget.initialUnit ?? '').trim().isNotEmpty) {
       _afdeling = widget.initialUnit!.trim();
     }
-    _loadData().then((_) {
+    _muatPrefsOwnerDanHome().then((_) => _loadData()).then((_) {
       _mulaiRealtimeMonitor(silent: true);
     });
     _timer = Timer.periodic(const Duration(seconds: 1), (_) {
@@ -958,11 +958,6 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
           ],
         ),
         actions: [
-          IconButton(
-            tooltip: 'Utilitas Owner & Home Afdeling',
-            icon: Icon(_requirePinForEdit && !_ownerUnlocked ? Icons.lock : Icons.admin_panel_settings),
-            onPressed: _bukaUtilitasOwnerDanHome,
-          ),
           TextButton(
               onPressed: () => Navigator.pop(ctx, false),
               child: const Text('Batal')),
@@ -1670,6 +1665,7 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
       try {
         final parsed = MaterialBlokItem.fromJson(raw);
         if (parsed.blok.trim().isEmpty) continue;
+        if (_deletedItemIds.contains(parsed.id.trim())) continue;
         final unit = parsed.afdeling.trim().isNotEmpty
             ? parsed.afdeling.trim()
             : _afdeling;
@@ -2038,6 +2034,7 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
   }
 
   Future<void> _dialogCloudDanKunciHost() async {
+    if (!await _verifikasiAksesOwner(aksi: 'mengatur cloud & kunci host')) return;
     final urlCtrl = TextEditingController(text: _cloudConfig.endpointUrl);
     final wsCtrl = TextEditingController(text: _cloudConfig.workspaceId);
     final hostNameCtrl = TextEditingController(text: _cloudConfig.hostName);
@@ -2147,6 +2144,7 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
   }
 
   Future<void> _dialogMasterPerJenisKerja() async {
+    if (!await _verifikasiAksesOwner(aksi: 'mengubah master jenis kerja')) return;
     if (!await _pastikanBolehUbah(aksi: 'mengubah master jenis kerja')) {
       return;
     }
@@ -5161,6 +5159,247 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
     );
   }
 
+
+  Future<void> _simpanPrefsOwnerDanHome() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('kencana_owner_pin_v1', _ownerPinCode);
+      await prefs.setBool('kencana_owner_require_pin_v1', _requirePinForEdit);
+      await prefs.setStringList('kencana_custom_homes_v1', _customHomes);
+      await prefs.setString('kencana_active_home_v1', _activeHomeProfile);
+    } catch (_) {}
+  }
+
+  Future<void> _muatPrefsOwnerDanHome() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final savedPin = prefs.getString('kencana_owner_pin_v1');
+      if (savedPin != null && savedPin.trim().isNotEmpty) {
+        _ownerPinCode = savedPin.trim();
+      }
+      _requirePinForEdit = prefs.getBool('kencana_owner_require_pin_v1') ?? false;
+      _ownerUnlocked = !_requirePinForEdit;
+      final homes = prefs.getStringList('kencana_custom_homes_v1');
+      if (homes != null && homes.isNotEmpty) {
+        _customHomes = homes.map((e) => e.trim()).where((e) => e.isNotEmpty).toList();
+      }
+      final activeHome = prefs.getString('kencana_active_home_v1');
+      if (activeHome != null && activeHome.trim().isNotEmpty) {
+        _activeHomeProfile = activeHome.trim();
+      }
+    } catch (_) {}
+  }
+
+  Future<bool> _verifikasiAksesOwner({String aksi = 'edit/setting'}) async {
+    if (!_requirePinForEdit || _ownerUnlocked) return true;
+    final ctrl = TextEditingController();
+    final ok = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Kunci Akses Owner (Asisten)'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Masukkan PIN khusus owner untuk $aksi.'),
+            const SizedBox(height: 10),
+            TextField(
+              controller: ctrl,
+              obscureText: true,
+              keyboardType: TextInputType.number,
+              decoration: const InputDecoration(
+                labelText: 'PIN Owner',
+                border: OutlineInputBorder(),
+                isDense: true,
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Batal'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(ctx, ctrl.text.trim() == _ownerPinCode),
+            child: const Text('Buka Kunci'),
+          ),
+        ],
+      ),
+    ) ?? false;
+
+    if (!mounted) return false;
+    if (ok) {
+      setState(() => _ownerUnlocked = true);
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          backgroundColor: Colors.red,
+          content: Text('PIN salah. Akses $aksi tetap terkunci.'),
+        ),
+      );
+    }
+    return ok;
+  }
+
+  Future<void> _bukaUtilitasOwnerDanHome() async {
+    if (!await _verifikasiAksesOwner(aksi: 'membuka utilitas owner')) return;
+    if (!mounted) return;
+
+    final pinCtrl = TextEditingController(text: _ownerPinCode);
+    final homeBaruCtrl = TextEditingController();
+    bool reqPin = _requirePinForEdit;
+    List<String> homesDraft = List<String>.from(_customHomes);
+    String activeDraft = _activeHomeProfile;
+
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (innerCtx, setModal) => AlertDialog(
+          title: const Text(
+            'Utilitas Owner & Home Divisi/Afdeling',
+            style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w900),
+          ),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Wajibkan PIN Owner untuk Edit/Setting',
+                      style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold)),
+                  value: reqPin,
+                  onChanged: (v) => setModal(() => reqPin = v),
+                ),
+                TextField(
+                  controller: pinCtrl,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(
+                    labelText: 'PIN Owner',
+                    border: OutlineInputBorder(),
+                    isDense: true,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed: () async {
+                          _requirePinForEdit = true;
+                          _ownerUnlocked = false;
+                          await _simpanPrefsOwnerDanHome();
+                          if (mounted) setState(() {});
+                          if (ctx.mounted) Navigator.pop(ctx);
+                        },
+                        child: const Text('Kunci Sesi'),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: ElevatedButton(
+                        onPressed: () async {
+                          final nextPin = pinCtrl.text.trim();
+                          if (nextPin.isNotEmpty) {
+                            _ownerPinCode = nextPin;
+                          }
+                          _requirePinForEdit = reqPin;
+                          _ownerUnlocked = true;
+                          await _simpanPrefsOwnerDanHome();
+                          if (mounted) setState(() {});
+                          if (ctx.mounted) Navigator.pop(ctx);
+                        },
+                        child: const Text('Simpan PIN'),
+                      ),
+                    ),
+                  ],
+                ),
+                const Divider(height: 20),
+                const Text('Buat Home Divisi / Afdeling Baru',
+                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800)),
+                const SizedBox(height: 6),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: homeBaruCtrl,
+                        decoration: const InputDecoration(
+                          hintText: 'Contoh: AFD. 02 / PLASMA B',
+                          border: OutlineInputBorder(),
+                          isDense: true,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    IconButton(
+                      icon: const Icon(Icons.add_circle, color: Color(0xFF065F46)),
+                      onPressed: () {
+                        final nama = homeBaruCtrl.text.trim();
+                        if (nama.isEmpty) return;
+                        setModal(() {
+                          if (!homesDraft.contains(nama)) {
+                            homesDraft.add(nama);
+                          }
+                          activeDraft = nama;
+                          homeBaruCtrl.clear();
+                        });
+                      },
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: homesDraft
+                      .map((h) => ChoiceChip(
+                            label: Text(h, style: const TextStyle(fontSize: 11.5)),
+                            selected: activeDraft == h,
+                            selectedColor: const Color(0xFF065F46),
+                            labelStyle: TextStyle(
+                              color: activeDraft == h ? Colors.white : Colors.black87,
+                              fontWeight: FontWeight.bold,
+                            ),
+                            onSelected: (_) => setModal(() => activeDraft = h),
+                          ))
+                      .toList(),
+                ),
+                const SizedBox(height: 10),
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton.icon(
+                    onPressed: () async {
+                      await _saveData(showSnack: false);
+                      _customHomes = List<String>.from(homesDraft);
+                      _activeHomeProfile = activeDraft;
+                      _afdeling = activeDraft;
+                      if (!_afdelingList.contains(activeDraft)) {
+                        _afdelingList.add(activeDraft);
+                      }
+                      await _simpanPrefsOwnerDanHome();
+                      await _loadData();
+                      if (ctx.mounted) Navigator.pop(ctx);
+                    },
+                    icon: const Icon(Icons.home_work_rounded, size: 17),
+                    label: const Text('Terapkan & Pindah ke Home Ini'),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Tutup'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final tglStr = _formatTanggalAman(_tanggal, pattern: 'dd MMM yyyy');
@@ -5192,6 +5431,16 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
           ],
         ),
         actions: [
+          IconButton(
+            tooltip: 'Utilitas Owner & Home Afdeling',
+            onPressed: _bukaUtilitasOwnerDanHome,
+            icon: Icon(
+              _requirePinForEdit && !_ownerUnlocked
+                  ? Icons.lock_person_rounded
+                  : Icons.admin_panel_settings_rounded,
+              color: const Color(0xFFFACC15),
+            ),
+          ),
           IconButton(
             tooltip: 'Pantau Real-Time Tim',
             onPressed: () => _mulaiRealtimeMonitor(silent: false),
