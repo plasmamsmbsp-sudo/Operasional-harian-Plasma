@@ -246,6 +246,7 @@ class MasterBlokKerja {
   final ModeSatuanBlok modeSatuan;
   final double luasHa;
   final int pokok;
+  final int pokokFu;
   final double sph;
   final double rencanaPekerjaan;
   final String satuanRencana;
@@ -260,15 +261,17 @@ class MasterBlokKerja {
     this.modeSatuan = ModeSatuanBlok.ha,
     this.luasHa = 0,
     this.pokok = 0,
+    this.pokokFu = 0,
     this.sph = 0,
     this.rencanaPekerjaan = 0,
     this.satuanRencana = 'Ha',
     this.materialList = const [],
   });
 
+  int get pokokFuEfektif => pokokFu > 0 ? pokokFu : pokok;
   double get sphEfektif {
     if (sph > 0) return sph;
-    if (luasHa > 0 && pokok > 0) return pokok / luasHa;
+    if (luasHa > 0 && pokokFuEfektif > 0) return pokokFuEfektif / luasHa;
     return 0;
   }
 
@@ -287,6 +290,7 @@ class MasterBlokKerja {
         'modeSatuan': modeSatuan.name,
         'luasHa': luasHa,
         'pokok': pokok,
+        'pokokFu': pokokFuEfektif,
         'sph': sphEfektif,
         'rencanaPekerjaan': rencanaPekerjaan,
         'satuanRencana': satuanRencana,
@@ -302,6 +306,7 @@ class MasterBlokKerja {
         modeSatuan: modeSatuanBlokFromStr(j['modeSatuan']?.toString()),
         luasHa: (j['luasHa'] as num?)?.toDouble() ?? 0,
         pokok: (j['pokok'] as num?)?.toInt() ?? 0,
+        pokokFu: (j['pokokFu'] as num?)?.toInt() ?? ((j['pokok'] as num?)?.toInt() ?? 0),
         sph: (j['sph'] as num?)?.toDouble() ?? 0,
         rencanaPekerjaan: (j['rencanaPekerjaan'] as num?)?.toDouble() ?? 0,
         satuanRencana: (j['satuanRencana'] ?? 'Ha').toString(),
@@ -1278,9 +1283,6 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
         : _afdeling;
     final udKey = '$unitItem|${_tglKey(tglItem)}';
 
-    if (item.id.trim().isNotEmpty) {
-      _deletedItemIds.add(item.id.trim());
-    }
     setState(() {
       final existingRaw = _allByUnitDate[udKey];
       final List<MaterialBlokItem> existingList = existingRaw is List
@@ -1318,18 +1320,6 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
       );
     });
     await _saveData(showSnack: true);
-    final ep = _cloudConfig.endpointUrl.trim().isNotEmpty
-        ? _cloudConfig.endpointUrl.trim()
-        : CloudMaterialSync.endpointUrl;
-    if (ep.isNotEmpty && item.id.trim().isNotEmpty) {
-      unawaited(
-        CloudMaterialSync.deleteRecord(
-          id: item.id.trim(),
-          apiKey: _supabaseAnonKey,
-          url: ep,
-        ).catchError((_) {}),
-      );
-    }
   }
 
   void _sinkronkanDariRealisasiHi({
@@ -1684,9 +1674,6 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
       try {
         final parsed = MaterialBlokItem.fromJson(raw);
         if (parsed.blok.trim().isEmpty) continue;
-        if (parsed.id.trim().isNotEmpty && _deletedItemIds.contains(parsed.id.trim())) {
-          continue;
-        }
         final unit = parsed.afdeling.trim().isNotEmpty
             ? parsed.afdeling.trim()
             : _afdeling;
@@ -1748,12 +1735,11 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
 
     _isRealtimePolling = true;
     try {
-      final rawRemote = await CloudMaterialSync.syncBidirectional(
+      final remotePayloads = await CloudMaterialSync.syncBidirectional(
         localRecords: _items,
         apiKey: _supabaseAnonKey,
         url: endpoint,
       );
-      final remotePayloads = CloudMaterialSync.normalizeMapList(rawRemote);
       if (remotePayloads.isEmpty) return;
 
       final fp = _hitungSidikJariRemote(remotePayloads);
@@ -1794,12 +1780,11 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
 
     try {
       await _saveData(showSnack: false);
-      final rawRemote = await CloudMaterialSync.syncBidirectional(
+      final remotePayloads = await CloudMaterialSync.syncBidirectional(
         localRecords: _items,
         apiKey: _supabaseAnonKey,
         url: endpoint,
       );
-      final remotePayloads = CloudMaterialSync.normalizeMapList(rawRemote);
 
       if (pullFirst && remotePayloads.isNotEmpty) {
         _terapkanDataRemoteKeAplikasi(remotePayloads);
@@ -1994,13 +1979,8 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
               .toList();
         }
         if (root['byUnitDate'] is Map) {
-          final rawUd = Map<String, dynamic>.from(root['byUnitDate'] as Map);
-          _allByUnitDate = rawUd.map(
-            (k, v) => MapEntry(
-              k.toString(),
-              CloudMaterialSync.normalizeMapList(v),
-            ),
-          );
+          _allByUnitDate =
+              Map<String, dynamic>.from(root['byUnitDate'] as Map);
           _hitungUlangShiBulanBerjalan(
             afdeling: _afdeling,
             tanggalAcuan: _tanggal,
@@ -2039,16 +2019,14 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
         ? _cloudConfig.endpointUrl.trim()
         : CloudMaterialSync.endpointUrl;
     if (ep.isNotEmpty && !_isSyncingCloud && !_isRealtimePolling) {
-      final activeLocalRecords = _items
-          .where((x) => !_deletedItemIds.contains(x.id.trim()))
-          .toList();
       unawaited(
         CloudMaterialSync.syncBidirectional(
-          localRecords: activeLocalRecords,
+          localRecords: _items,
           apiKey: _supabaseAnonKey,
           url: ep,
         ).then((_) {
-          _lastRemoteFingerprint = _hitungSidikJariRemote(CloudMaterialSync.normalizeMapList(_items.map((e) => e.toJson()).toList()));
+          _lastRemoteFingerprint = _hitungSidikJariRemote(
+              _items.map((e) => e.toJson()).toList());
         }).catchError((_) {}),
       );
     }
@@ -2185,7 +2163,6 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
     final blokKodeCtrl = TextEditingController();
     final luasHaCtrl = TextEditingController();
     final pokokCtrl = TextEditingController(text: '0');
-    final sphMasterCtrl = TextEditingController(text: '136');
     final rencanaCtrl = TextEditingController();
     final satuanRenCtrl = TextEditingController();
 
@@ -2392,41 +2369,14 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
                     if (modeAktif == ModeSatuanBlok.pokok ||
                         modeAktif == ModeSatuanBlok.haDanPokok) ...[
                       const SizedBox(height: 8),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: TextField(
-                              controller: pokokCtrl,
-                              keyboardType: TextInputType.number,
-                              onChanged: (_) {
-                                final p = pI(pokokCtrl.text);
-                                final h = pD(luasHaCtrl.text);
-                                if (p > 0 && h > 0) {
-                                  sphMasterCtrl.text = (p / h).toStringAsFixed(1);
-                                }
-                              },
-                              decoration: const InputDecoration(
-                                labelText: 'Jumlah Pokok',
-                                isDense: true,
-                                border: OutlineInputBorder(),
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: TextField(
-                              controller: sphMasterCtrl,
-                              keyboardType:
-                                  const TextInputType.numberWithOptions(
-                                      decimal: true),
-                              decoration: const InputDecoration(
-                                labelText: 'SPH (Pkk/Ha)',
-                                isDense: true,
-                                border: OutlineInputBorder(),
-                              ),
-                            ),
-                          ),
-                        ],
+                      TextField(
+                        controller: pokokCtrl,
+                        keyboardType: TextInputType.number,
+                        decoration: const InputDecoration(
+                          labelText: 'Jumlah Pokok',
+                          isDense: true,
+                          border: OutlineInputBorder(),
+                        ),
                       ),
                     ],
                     const SizedBox(height: 8),
@@ -2626,12 +2576,6 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
                               if (kd.isEmpty) return;
                               final haVal = pD(luasHaCtrl.text);
                               final pkkVal = pI(pokokCtrl.text);
-                              final sphInput = pD(sphMasterCtrl.text);
-                              final sphVal = sphInput > 0
-                                  ? sphInput
-                                  : ((haVal > 0 && pkkVal > 0)
-                                      ? (pkkVal / haVal)
-                                      : 136.0);
                               final satRen = satuanRenCtrl.text.trim().isEmpty
                                   ? (modeAktif == ModeSatuanBlok.pokok
                                       ? 'Pokok'
@@ -2652,7 +2596,6 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
                                 modeSatuan: modeAktif,
                                 luasHa: haVal,
                                 pokok: pkkVal,
-                                sph: sphVal,
                                 rencanaPekerjaan: renVal,
                                 satuanRencana: satRen,
                                 materialList: draftMaterials
@@ -2863,8 +2806,6 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
         modeSatuan = isPupMb ? ModeSatuanBlok.pokok : mb.modeSatuan;
         luasHaCtrl.text = mb.luasHa.toString();
         pokokCtrl.text = mb.pokok.toString();
-        final sphMb = mb.sphEfektif > 0 ? mb.sphEfektif : 136.0;
-        sphCtrl.text = sphMb.toStringAsFixed(1);
         final renMb = isPupMb
             ? (mb.rencanaEfektif > 0
                 ? mb.rencanaEfektif
@@ -3188,7 +3129,7 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
                                 decimal: true),
                             onChanged: (_) => setModal(sinkronOtomatis),
                             decoration: InputDecoration(
-                              labelText: 'Realisasi KG Pupuk (HI)',
+                              labelText: 'Isi Kg HI',
                               isDense: true,
                               border: const OutlineInputBorder(),
                             ),
@@ -3214,9 +3155,10 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
                         Expanded(
                           child: TextField(
                             controller: hiPkkCtrl,
-                            readOnly: true,
+                            keyboardType: TextInputType.number,
+                            onChanged: (_) => setModal(sinkronOtomatis),
                             decoration: InputDecoration(
-                              labelText: 'Pokok HI (Auto Dosis)',
+                              labelText: 'Isi Pokok HI',
                               isDense: true,
                               border: const OutlineInputBorder(),
                             ),
@@ -3242,9 +3184,11 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
                         Expanded(
                           child: TextField(
                             controller: hiHaPupukCtrl,
-                            readOnly: true,
+                            keyboardType: const TextInputType.numberWithOptions(
+                                decimal: true),
+                            onChanged: (_) => setModal(sinkronOtomatis),
                             decoration: InputDecoration(
-                              labelText: 'Luas Ha HI (Auto SPH)',
+                              labelText: 'Ha HI (Auto/Isi)',
                               isDense: true,
                               border: const OutlineInputBorder(),
                             ),
@@ -5495,15 +5439,6 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
                             fontWeight: FontWeight.w800),
                       ),
                       const SizedBox(height: 3),
-                      if (isPupukAktif)
-                        Text(
-                          'Real KG: ${_fmtNum(ringAktif['shiKg'] ?? 0, dec: 0)} Kg | Auto Luas: ${_fmtNum(ringAktif['haPupukShi'] ?? 0)} Ha | Auto Pokok: ${_fmtInt((ringAktif['pokokShi'] ?? 0).round())} | Pakai: ${_fmtNum(ringAktif['totalPakai'] ?? 0, dec: 0)} $satMatAktif | Sisa: ${_fmtNum(ringAktif['sisaMaterial'] ?? 0, dec: 0)} $satMatAktif',
-                          style: const TextStyle(
-                              color: Color(0xFFFEF08A),
-                              fontSize: 10.5,
-                              fontWeight: FontWeight.w800),
-                        ),
-                      const SizedBox(height: 3),
                       Text(
                         isPupukAktif
                             ? 'TK HI: ${(ringAktif['totalTk'] ?? 0).toInt()} Org | Output/TK: ${_fmtNum(ringAktif['outputHaPerTk'] ?? 0)} Ha/TK • ${_fmtNum(ringAktif['outputKgPerTk'] ?? 0, dec: 0)} Kg/TK'
@@ -5592,9 +5527,13 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
                             ),
                             const SizedBox(height: 2),
                             Text(
-                            isPupukCard
-                                ? 'Real KG HI/SHI: ${_fmtNum(item.hi)} / ${_fmtNum(item.shi)} Kg | Auto Pokok: ${_fmtInt(item.hiPokok)} | Auto Luas: ${_fmtNum(haRealBlok)} Ha (Sisa ${_fmtNum(sisaHaBlok)} Ha)'
-                                : 'Real HI/SHI: ${_fmtNum(item.hi)} / ${_fmtNum(item.shi)} ${item.satuan} | Sisa Ha: ${_fmtNum(sisaHaBlok)} Ha (% Luas: ${_fmtNum(pctLuasBlok, dec: 1)}%)'),
+                              itemPupuk
+                                  ? 'Kg HI/SHI: ${_fmtNum(item.realisasiHiKgAman, dec: 0)} / ${_fmtNum(item.realisasiShiKgAman, dec: 0)} Kg | Ha HI/SHI: ${_fmtNum(item.realisasiHaPupukHiAman)} / ${_fmtNum(item.realisasiHaPupukShiAman)} Ha | Sisa Ha: ${_fmtNum(item.sisaHa)} Ha (${_fmtNum(item.persenLuasan, dec: 1)}%)'
+                                  : 'Real HI/SHI: ${_fmtNum(item.realisasiHiAman)} / ${_fmtNum(item.realisasiShiAman)} ${item.satuanPlan} | Sisa Ha: ${_fmtNum(item.sisaHa)} Ha (% Luas: ${_fmtNum(item.persenLuasan, dec: 1)}%)',
+                              style: const TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: Color(0xFF065F46)),
                             ),
                             if (item.jumlahTk > 0) ...[
                               const SizedBox(height: 2),
