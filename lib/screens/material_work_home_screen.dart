@@ -2781,13 +2781,6 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
         materials: inputMaterials,
         excludeId: existing?.id,
       );
-      if (isPupukAktif) {
-        final hiKgVal = pD(hiCtrl.text);
-        final prevShiVal = pD(shiCtrl.text);
-        final nextShiVal = prevShiVal > hiKgVal ? prevShiVal : hiKgVal;
-        shiCtrl.text = nextShiVal.toStringAsFixed(2);
-        satuanCtrl.text = 'Kg';
-      }
     }
 
     void terapkanMasterBlok(MasterBlokKerja mb, StateSetter setModal) {
