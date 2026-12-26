@@ -698,6 +698,12 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
   bool _isRealtimePolling = false;
   String _lastRemoteFingerprint = '';
   final Set<String> _deletedItemIds = <String>{};
+  String _ownerPinCode = '2026';
+  bool _ownerUnlocked = true;
+  bool _requirePinForEdit = false;
+  List<String> _customHomes = <String>['KOP. BSP', 'KOP. MSM'];
+  String _activeHomeProfile = 'KOP. BSP';
+
 
   final GlobalKey _posterKey = GlobalKey();
   PosterTemplateStyle _posterStyle = PosterTemplateStyle.executiveEmerald;
@@ -952,6 +958,11 @@ class _MaterialWorkHomeScreenState extends State<MaterialWorkHomeScreen> {
           ],
         ),
         actions: [
+          IconButton(
+            tooltip: 'Utilitas Owner & Home Afdeling',
+            icon: Icon(_requirePinForEdit && !_ownerUnlocked ? Icons.lock : Icons.admin_panel_settings),
+            onPressed: _bukaUtilitasOwnerDanHome,
+          ),
           TextButton(
               onPressed: () => Navigator.pop(ctx, false),
               child: const Text('Batal')),
